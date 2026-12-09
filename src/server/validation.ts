@@ -28,13 +28,8 @@ const fieldShape = (fields: ReadonlyArray<{ key: string; max: number }>) =>
 // Metrics (limits come from the same field config the forms use)
 // --------------------------------------------------------------------------
 
-export const callingMetrics = z
-  .strictObject(fieldShape(CALLING_FIELDS))
-  .refine((m) => (m as CallingMetrics).voicemails + (m as CallingMetrics).connected <= (m as CallingMetrics).calls, {
-    path: ["connected"],
-    message: "VM + connected can't exceed total calls.",
-  })
-  .transform((m) => m as CallingMetrics);
+// Each number is checked on its own (whole, non-negative, within its limit); they aren't cross-checked against each other.
+export const callingMetrics = z.strictObject(fieldShape(CALLING_FIELDS)).transform((m) => m as CallingMetrics);
 
 // The total is optional on the wire: anything that doesn't send one gets LinkedIn + Recruiter.
 const leadShape = fieldShape(LEAD_FIELDS);

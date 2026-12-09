@@ -24,11 +24,15 @@ interface AppearanceContextValue {
   setMode: (mode: ThemeMode) => void;
   uploadBackground: (image: Blob, name: string) => Promise<BackgroundInfo>;
   deleteBackground: (id: string) => Promise<void>;
+  /** Whether the first-login tour has been seen. True while loading or on error, so it never starts by mistake. */
+  tourSeen: boolean;
+  /** Records that the tour was finished or skipped. */
+  completeTour: () => Promise<void>;
 }
 
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 
-type Loaded = { userId: string; failed: boolean; saved: UserSettings; backgrounds: BackgroundInfo[] };
+type Loaded = { userId: string; failed: boolean; saved: UserSettings; backgrounds: BackgroundInfo[]; tourSeen: boolean };
 
 const clearsImage = (s: UserSettings, id: string): UserSettings =>
   s.background.imageId === id ? { ...s, background: { ...s.background, type: "default", imageId: null } } : s;
@@ -56,11 +60,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     settingsApi
       .get()
-      .then(({ settings, backgrounds }) => {
-        if (!cancelled) setState({ userId, failed: false, saved: settings, backgrounds });
+      .then(({ settings, backgrounds, tourSeen }) => {
+        if (!cancelled) setState({ userId, failed: false, saved: settings, backgrounds, tourSeen });
       })
       .catch(() => {
-        if (!cancelled) setState({ userId, failed: true, saved: DEFAULT_SETTINGS, backgrounds: [] });
+        if (!cancelled) setState({ userId, failed: true, saved: DEFAULT_SETTINGS, backgrounds: [], tourSeen: true });
       });
     return () => {
       cancelled = true;
@@ -146,9 +150,16 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     [userId],
   );
 
+  const tourSeen = current && !current.failed ? current.tourSeen : true;
+  const completeTour = useCallback(async () => {
+    // Optimistic: the tour closes now; if the request fails it simply offers itself again next sign-in.
+    setState((prev) => (prev && prev.userId === userId ? { ...prev, tourSeen: true } : prev));
+    await settingsApi.markTourSeen().catch(() => undefined);
+  }, [userId]);
+
   const value = useMemo<AppearanceContextValue>(
-    () => ({ settings, saved, backgrounds, status, dirty, preview, save, setMode, uploadBackground, deleteBackground }),
-    [settings, saved, backgrounds, status, dirty, preview, save, setMode, uploadBackground, deleteBackground],
+    () => ({ settings, saved, backgrounds, status, dirty, preview, save, setMode, uploadBackground, deleteBackground, tourSeen, completeTour }),
+    [settings, saved, backgrounds, status, dirty, preview, save, setMode, uploadBackground, deleteBackground, tourSeen, completeTour],
   );
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;
 }

@@ -76,6 +76,9 @@ Put your branding in `public/assets/`:
 - `favicon.png`: the browser tab icon
 - `background.png`: the default background for everyone who hasn't chosen their own (restart `npm run dev` after adding it; a production build picks it up on the next build)
 
+### First-login tour
+The first time someone signs in, a guided tour dims the page, highlights each field on the Calling and Lead Generation reports and explains what it's for (admins also get the Dashboard, All Reports and Users). Finishing or skipping it is remembered per account, so it only starts by itself once; anyone can replay it from **Settings -> Take the tour**. Steps live in `src/lib/tour.ts`; a step points at any element with a matching `data-tour="..."` attribute.
+
 ### Setup
 1. Copy `.env.example` to `.env.local` and fill it in (Mongo URI, `SESSION_SECRET`, Gmail `EMAIL_USER`/`EMAIL_PASS`, first admin's `ADMIN_EMAIL`/`ADMIN_PASSWORD`). For local work without Gmail, set `MAIL_MODE=console` to print emails (links and codes) to the server log.
 2. `npm run dev` and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The first time they're used, with no admin in the database yet, the admin account is created for you (collections, validators and indexes too). After that the env values are ignored: the password lives in the database.
@@ -92,7 +95,8 @@ Optional: `npm run db:setup` creates the collections and indexes up front (safe 
 | `GET /api/users`, `POST /api/users` | admin | list; invite |
 | `PATCH /api/users/:id`, `DELETE /api/users/:id[?withReports=true]` | admin | edit / disable / enable; delete |
 | `POST /api/users/:id/invite` | admin | send a new invitation / reset link |
-| `GET`/`PUT /api/settings` | signed in | your own theme, colours and background settings (+ your image list) |
+| `GET`/`PUT /api/settings` | signed in | your own theme, colours and background settings, your image list, and whether you've seen the tour |
+| `POST /api/settings/tour` | signed in | record that you finished or skipped the tour |
 | `POST /api/settings/backgrounds`, `GET`/`DELETE /api/settings/backgrounds/:id` | signed in (owner only) | upload, view, delete one of your images |
 | `GET /api/employees` | signed in | admin: everyone who can report; employee: just themselves |
 | `GET /api/reports?from&to&employeeId&kind` | signed in | admin: everyone; employee: own only |

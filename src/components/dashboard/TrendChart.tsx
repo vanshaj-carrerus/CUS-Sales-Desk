@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardHeader, SegmentedControl } from "@/components/ui/primitives";
 import { useTheme } from "@/hooks/useTheme";
@@ -19,7 +19,7 @@ export function TrendChart({ kind, points }: { kind: ReportKind; points: DayPoin
   const [asTable, setAsTable] = useState(false);
 
   const mode = modes.find((m) => m.id === modeId) ?? modes[0];
-  const data = toChartRows(points);
+  const data = useMemo(() => toChartRows(points), [points]);
 
   return (
     <Card className="h-full">
@@ -112,7 +112,8 @@ export function TrendChart({ kind, points }: { kind: ReportKind; points: DayPoin
                     fill={`url(#fill-${s.id})`}
                     dot={false}
                     activeDot={{ r: 4, stroke: colors.tooltipBg, strokeWidth: 2 }}
-                    isAnimationActive={false}
+                    animationDuration={650}
+                    animationEasing="ease-out"
                   />
                 ))}
               </AreaChart>

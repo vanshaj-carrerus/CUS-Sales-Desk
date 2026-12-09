@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardHeader } from "@/components/ui/primitives";
 import { useTheme } from "@/hooks/useTheme";
@@ -21,7 +22,7 @@ export function EmployeeComparisonChart({ kind, stats, selectedId }: Props) {
   const colors = chartColors(theme);
   const config = COMPARISON[kind];
 
-  const data = stats.map((s) => ({ id: s.employee.id, name: s.employee.name, ...s.values }));
+  const data = useMemo(() => stats.map((s) => ({ id: s.employee.id, name: s.employee.name, ...s.values })), [stats]);
   const dim = (id: string) => (selectedId === "all" || selectedId === id ? 1 : 0.3);
 
   return (
@@ -44,7 +45,8 @@ export function EmployeeComparisonChart({ kind, stats, selectedId }: Props) {
                 stackId={config.stacked ? "total" : undefined}
                 radius={config.stacked ? (i === config.series.length - 1 ? [4, 4, 0, 0] : 0) : [4, 4, 0, 0]}
                 maxBarSize={22}
-                isAnimationActive={false}
+                animationDuration={650}
+                animationEasing="ease-out"
                 stroke={config.stacked ? colors.tooltipBg : undefined}
                 strokeWidth={config.stacked ? 1 : 0}
               >

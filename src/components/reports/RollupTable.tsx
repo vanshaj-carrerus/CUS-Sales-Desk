@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Avatar, Button, EmptyState, cn } from "@/components/ui/primitives";
+import { Avatar, Button, EmptyState, cn, stagger } from "@/components/ui/primitives";
 import { COLUMNS, formatMetric } from "@/lib/reportConfig";
 import type { RollupRow } from "@/lib/rollups";
 import type { Employee, Granularity, MetricValues, ReportKind } from "@/types/sales";
@@ -81,8 +81,9 @@ export function RollupTable({
                   <tr
                     className={cn(
                       "border-t border-line transition hover:bg-hover",
-                      row.key === highlightKey && "row-flash",
+                      row.key === highlightKey ? "row-flash" : "row-in",
                     )}
+                    style={stagger(i)}
                   >
                     <td className="px-5 py-2.5">
                       {showEmployee ? (

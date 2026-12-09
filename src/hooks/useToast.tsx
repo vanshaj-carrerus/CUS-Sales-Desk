@@ -10,6 +10,8 @@ interface Toast {
   tone: ToastTone;
   title: string;
   description?: string;
+  /** Fading out; removed from the list once the animation has played. */
+  leaving?: boolean;
 }
 
 interface ToastContextValue {
@@ -23,7 +25,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const dismiss = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 200);
   }, []);
 
   const notify = useCallback(
@@ -46,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className="toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-line bg-elevated p-3.5 shadow-2xl shadow-black/30"
+            className={`${t.leaving ? "toast-out" : "toast-in"} pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-line bg-elevated p-3.5 shadow-2xl shadow-black/30`}
           >
             {t.tone === "success" ? (
               <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-positive" />

@@ -1,19 +1,25 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import type { Employee } from "@/types/sales";
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
 }
 
+/** Sets the position of a block in a `stagger-in` / `row-in` sequence (0 appears first). */
+export const stagger = (i: number): CSSProperties => ({ "--i": i }) as CSSProperties;
+
 export function Card({
   children,
   className,
+  style,
 }: {
   children: ReactNode;
   className?: string;
+  style?: CSSProperties;
 }) {
   return (
     <section
+      style={style}
       className={cn(
         "rounded-2xl border border-line bg-[var(--card-bg,var(--surface))] shadow-[var(--shadow)] [backdrop-filter:blur(var(--card-blur,0px))]",
         className,
@@ -84,7 +90,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition",
+        "inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition active:scale-[0.97]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "disabled:cursor-not-allowed disabled:opacity-50",
         BUTTON_VARIANTS[variant],
@@ -118,7 +124,7 @@ export function IconButton({
       aria-label={label}
       title={title ?? label}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-lg transition [&_svg]:shrink-0",
+        "inline-flex shrink-0 items-center justify-center rounded-lg transition active:scale-90 [&_svg]:shrink-0",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "size-8 [&_svg]:size-5",
@@ -154,7 +160,7 @@ export function Avatar({ rep, size = "md" }: { rep: Pick<Employee, "initials" | 
 
 export function EmptyState({ title, description }: { title: string; description: string }) {
   return (
-    <div className="px-6 py-12 text-center">
+    <div className="fade-in px-6 py-12 text-center">
       <p className="text-sm font-medium text-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">{description}</p>
     </div>

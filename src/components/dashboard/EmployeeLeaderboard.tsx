@@ -1,4 +1,4 @@
-import { Avatar, Card, CardHeader, cn } from "@/components/ui/primitives";
+import { Avatar, Card, CardHeader, cn, stagger } from "@/components/ui/primitives";
 import type { EmployeeStats } from "@/lib/analytics";
 import { COLUMNS, formatMetric } from "@/lib/reportConfig";
 import type { ReportKind } from "@/types/sales";
@@ -38,7 +38,7 @@ export function EmployeeLeaderboard({ kind, stats, selectedId }: { kind: ReportK
           </thead>
           <tbody className="divide-y divide-line">
             {ranked.map((s, i) => (
-              <tr key={s.employee.id} className={cn(selectedId !== "all" && selectedId !== s.employee.id && "opacity-40")}>
+              <tr key={s.employee.id} className={cn("row-in transition-opacity", selectedId !== "all" && selectedId !== s.employee.id && "opacity-40")} style={stagger(i)}>
                 <td className="px-5 py-2.5 text-ink-faint tabular-nums">{i + 1}</td>
                 <td className="px-2 py-2.5">
                   <div className="flex items-center gap-2.5">

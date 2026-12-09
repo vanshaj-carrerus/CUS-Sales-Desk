@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PageHeader, SegmentedControl } from "@/components/ui/primitives";
+import { PageHeader, SegmentedControl, stagger } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { useReports } from "@/hooks/useReports";
 import { useToday } from "@/hooks/useSession";
@@ -107,13 +107,13 @@ export function DashboardPage() {
       {loadStatus === "loading" ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy>
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="h-40 animate-pulse rounded-2xl bg-hover" />
+            <div key={i} className="h-40 skeleton rounded-2xl" />
           ))}
         </div>
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {KPI_SPECS[kind].map((spec) => {
+            {KPI_SPECS[kind].map((spec, i) => {
               const cur = spec.metric(view.cur);
               const pre = spec.metric(view.pre);
               const hasBaseline = val(view.pre, "reports") > 0;
@@ -121,6 +121,7 @@ export function DashboardPage() {
               return (
                 <KpiCard
                   key={spec.label}
+                  index={i}
                   label={spec.label}
                   icon={spec.icon}
                   value={spec.format(view.cur)}
@@ -135,7 +136,7 @@ export function DashboardPage() {
             })}
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-3">
+          <div className="stagger-in grid gap-4 xl:grid-cols-3" style={stagger(KPI_SPECS[kind].length)}>
             <div className="xl:col-span-2">
               <TrendChart key={kind} kind={kind} points={view.series} />
             </div>
@@ -150,9 +151,13 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <EmployeeComparisonChart kind={kind} stats={view.stats} selectedId={employeeId} />
+          <div className="stagger-in" style={stagger(KPI_SPECS[kind].length + 1)}>
+            <EmployeeComparisonChart kind={kind} stats={view.stats} selectedId={employeeId} />
+          </div>
 
-          <EmployeeLeaderboard kind={kind} stats={view.stats} selectedId={employeeId} />
+          <div className="stagger-in" style={stagger(KPI_SPECS[kind].length + 2)}>
+            <EmployeeLeaderboard kind={kind} stats={view.stats} selectedId={employeeId} />
+          </div>
         </div>
       )}
     </>

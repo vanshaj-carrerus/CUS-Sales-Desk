@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { FilterX } from "lucide-react";
-import { Button, Card, INPUT_CLASS, PageHeader, SegmentedControl, cn } from "@/components/ui/primitives";
+import { Button, Card, PageHeader, SegmentedControl, cn } from "@/components/ui/primitives";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
 import { useReports } from "@/hooks/useReports";
 import { useToday } from "@/hooks/useSession";
@@ -79,26 +80,14 @@ export function AdminReportsPage() {
           ))}
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">From</span>
-            <input
-              type="date"
-              value={range.from ?? ""}
-              max={range.to ?? undefined}
-              onChange={(e) => setRange((r) => ({ ...r, from: e.target.value || null }))}
-              className={cn(INPUT_CLASS, "h-9 py-0")}
-            />
-          </label>
-          <label className="block">
+            <DatePicker label="From" value={range.from} max={range.to ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange((r) => ({ ...r, from: d }))} />
+          </div>
+          <div>
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">To</span>
-            <input
-              type="date"
-              value={range.to ?? ""}
-              min={range.from ?? undefined}
-              onChange={(e) => setRange((r) => ({ ...r, to: e.target.value || null }))}
-              className={cn(INPUT_CLASS, "h-9 py-0")}
-            />
-          </label>
+            <DatePicker label="To" value={range.to} min={range.from ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange((r) => ({ ...r, to: d }))} />
+          </div>
           <Select
             label="Sales person"
             value={employeeId}
@@ -135,7 +124,7 @@ export function AdminReportsPage() {
         {loadStatus === "loading" ? (
           <div className="space-y-3 p-5" aria-busy>
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="h-9 animate-pulse rounded-lg bg-hover" />
+              <div key={i} className="h-9 skeleton rounded-lg" />
             ))}
           </div>
         ) : (

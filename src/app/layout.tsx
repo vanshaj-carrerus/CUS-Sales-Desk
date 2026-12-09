@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
+import { SmoothScroll } from "@/components/SmoothScroll";
 import { THEME_INIT_SCRIPT } from "@/hooks/useTheme";
 import "./globals.css";
 
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme="dark"
       suppressHydrationWarning
+      data-scroll-behavior="smooth"
       {...(HAS_DEFAULT_BACKGROUND ? { "data-default-bg": "" } : {})}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
@@ -42,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full">
         <div aria-hidden className="app-bg" />
+        <SmoothScroll />
         <Providers>{children}</Providers>
       </body>
     </html>

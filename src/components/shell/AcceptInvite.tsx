@@ -112,17 +112,17 @@ export function AcceptInvite() {
         <Logo />
       </div>
 
-      <Card className="w-full max-w-sm p-6">
+      <Card className="rise-in w-full max-w-sm p-6">
         {phase.kind === "loading" ? (
           <div className="space-y-3" aria-busy>
-            <div className="h-6 w-2/3 animate-pulse rounded bg-hover" />
-            <div className="h-10 animate-pulse rounded-lg bg-hover" />
-            <div className="h-10 animate-pulse rounded-lg bg-hover" />
+            <div className="h-6 w-2/3 skeleton rounded" />
+            <div className="h-10 skeleton rounded-lg" />
+            <div className="h-10 skeleton rounded-lg" />
           </div>
         ) : null}
 
         {phase.kind === "invalid" ? (
-          <div className="text-center">
+          <div className="fade-in text-center">
             <h1 className="text-lg font-semibold text-ink">Can&apos;t open this invitation</h1>
             <p role="alert" className="mt-2 text-sm text-ink-muted">
               {phase.message}
@@ -134,7 +134,7 @@ export function AcceptInvite() {
         ) : null}
 
         {phase.kind === "password" ? (
-          <form className="space-y-4" onSubmit={submitPassword}>
+          <form className="fade-in space-y-4" onSubmit={submitPassword}>
             <div>
               <h1 className="text-lg font-semibold text-ink">Welcome, {phase.invite.name}</h1>
               <p className="mt-1 text-sm text-ink-muted">
@@ -177,7 +177,7 @@ export function AcceptInvite() {
         ) : null}
 
         {phase.kind === "verify" ? (
-          <form className="space-y-4" onSubmit={submitCode}>
+          <form className="fade-in space-y-4" onSubmit={submitCode}>
             <div>
               <span className="flex size-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
                 <MailCheck className="size-5" />

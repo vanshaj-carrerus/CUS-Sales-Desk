@@ -42,10 +42,10 @@ export function LoginScreen() {
       <div className="mb-8">
         <Logo />
       </div>
-      <h1 className="text-center text-2xl font-semibold tracking-tight text-ink">Sign in to the Sales Desk</h1>
+      <h1 className="fade-in text-center text-2xl font-semibold tracking-tight text-ink">Sign in to the Sales Desk</h1>
       <p className="mt-2 max-w-md text-center text-sm text-ink-muted">Use the email and password for your account.</p>
 
-      <Card className="mt-8 w-full max-w-sm p-6">
+      <Card className="rise-in mt-8 w-full max-w-sm p-6">
         <form className="space-y-4" onSubmit={submit}>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">Email</span>

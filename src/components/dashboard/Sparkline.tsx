@@ -21,8 +21,8 @@ export function Sparkline({ values, color, width = 88, height = 32 }: SparklineP
   const [lastX, lastY] = points[points.length - 1];
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden className="shrink-0">
-      <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={lastX} cy={lastY} r={3} fill={color} />
+      <path d={line} pathLength={1} className="draw-line" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={lastX} cy={lastY} r={3} fill={color} className="fade-in" style={{ animationDelay: "650ms", animationFillMode: "backwards" }} />
     </svg>
   );
 }

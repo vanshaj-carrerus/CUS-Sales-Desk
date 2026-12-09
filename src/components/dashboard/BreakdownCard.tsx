@@ -22,7 +22,7 @@ export function BreakdownCard({ kind, totals }: { kind: ReportKind; totals: Metr
         <p className="text-xs text-ink-faint">{kind === "calling" ? "calls in the period" : "leads in the period"}</p>
 
         <div
-          className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full bg-hover"
+          className="reveal-x mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full bg-hover"
           role="img"
           aria-label={config.parts.map((p) => `${p.name} ${ratio(val(totals, p.id), total).toFixed(0)}%`).join(", ")}
         >

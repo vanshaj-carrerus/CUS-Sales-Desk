@@ -41,7 +41,7 @@ export function MetricField({ id, label, icon: Icon, value, onChange, max = 9999
               type="button"
               aria-label={`Decrease ${label}`}
               onClick={() => set(value - 1)}
-              className="rounded-md p-1.5 text-ink-faint transition hover:bg-hover hover:text-ink"
+              className="rounded-md p-1.5 text-ink-faint transition hover:bg-hover hover:text-ink active:scale-90"
             >
               <Minus className="size-4" />
             </button>
@@ -65,7 +65,7 @@ export function MetricField({ id, label, icon: Icon, value, onChange, max = 9999
               type="button"
               aria-label={`Increase ${label}`}
               onClick={() => set(value + 1)}
-              className="rounded-md p-1.5 text-ink-faint transition hover:bg-hover hover:text-ink"
+              className="rounded-md p-1.5 text-ink-faint transition hover:bg-hover hover:text-ink active:scale-90"
             >
               <Plus className="size-4" />
             </button>

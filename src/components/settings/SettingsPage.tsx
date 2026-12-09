@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ImagePlus, Moon, RotateCcw, Sun, Trash2 } from "lucide-react";
-import { Button, Card, CardHeader, EmptyState, HEX_INPUT_CLASS, IconButton, PageHeader, SegmentedControl, cn } from "@/components/ui/primitives";
+import { AlertTriangle, Compass, ImagePlus, Moon, RotateCcw, Sun, Trash2 } from "lucide-react";
+import { Button, Card, CardHeader, EmptyState, HEX_INPUT_CLASS, IconButton, PageHeader, SegmentedControl, cn, stagger } from "@/components/ui/primitives";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useToast } from "@/hooks/useToast";
 import {
@@ -20,6 +20,7 @@ import {
   type ColorKey,
   type ThemeMode,
 } from "@/lib/appearance";
+import { useTour } from "@/components/tour/TourProvider";
 import { prepareImage } from "@/lib/image";
 
 const MODE_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> = [
@@ -87,6 +88,7 @@ function Slider({ label, value, min, max, unit, onChange }: { label: string; val
 export function SettingsPage() {
   const { settings, backgrounds, status, dirty, preview, save, setMode, uploadBackground, deleteBackground } = useAppearance();
   const { notify } = useToast();
+  const { start: startTour } = useTour();
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -152,7 +154,7 @@ export function SettingsPage() {
         <PageHeader title="Settings" description="Make the Sales Desk look the way you like." />
         <div className="space-y-4" aria-busy>
           {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="h-40 animate-pulse rounded-2xl bg-hover" />
+            <div key={i} className="h-40 skeleton rounded-2xl" />
           ))}
         </div>
       </>
@@ -174,7 +176,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" description="Your theme, colours and background. They're saved to your account, so they follow you to any device." />
 
       <div className="space-y-6 pb-24">
-        <Card>
+        <Card className="stagger-in" style={stagger(0)}>
           <CardHeader title="Theme" description="Switches straight away." />
           <div className="flex flex-wrap items-center gap-4 p-5">
             <SegmentedControl label="Theme" value={mode} options={MODE_OPTIONS} onChange={setMode} />
@@ -185,7 +187,7 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="stagger-in" style={stagger(1)}>
           <CardHeader
             title="Colours"
             description={`You're editing the ${mode} theme. Switch the theme above to edit the other one.`}
@@ -222,7 +224,7 @@ export function SettingsPage() {
           ) : null}
         </Card>
 
-        <Card>
+        <Card className="stagger-in" style={stagger(2)}>
           <CardHeader title="Background" description="The default is the built-in background. Or pick a colour, or upload your own image." />
           <div className="space-y-5 p-5">
             <SegmentedControl label="Background type" value={bg.type} options={BACKGROUND_OPTIONS} onChange={(type) => setBackground({ type })} />
@@ -259,7 +261,7 @@ export function SettingsPage() {
                     {backgrounds.map((img) => {
                       const selected = bg.imageId === img.id;
                       return (
-                        <li key={img.id} className="group relative">
+                        <li key={img.id} className="group fade-in relative">
                           <button
                             type="button"
                             aria-pressed={selected}
@@ -334,7 +336,7 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="stagger-in" style={stagger(3)}>
           <CardHeader title="Sidebar" description="The side menu on desktop, and the top and bottom bars on mobile. Pick its colour under Colours." />
           <div className="p-5">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -358,6 +360,15 @@ export function SettingsPage() {
             <p className="mt-1 text-xs text-ink-faint">
               Lower the opacity to let the page behind show through. The blur only shows once the sidebar is see-through.
             </p>
+          </div>
+        </Card>
+
+        <Card className="stagger-in" style={stagger(4)}>
+          <CardHeader title="Guided tour" description="A quick walk through the screens and what each field is for." />
+          <div className="p-5">
+            <Button onClick={startTour}>
+              <Compass className="size-4" /> Take the tour
+            </Button>
           </div>
         </Card>
 

@@ -1,5 +1,5 @@
 import { CheckCircle2 } from "lucide-react";
-import { Avatar, Card, CardHeader } from "@/components/ui/primitives";
+import { Avatar, Card, CardHeader, stagger } from "@/components/ui/primitives";
 import { formatLong } from "@/lib/dates";
 import type { Employee, ISODate } from "@/types/sales";
 
@@ -26,7 +26,7 @@ export function SubmissionTracker({ date, expected, submittedIds, kindLabel }: P
           <p className="text-sm text-ink-muted">submitted</p>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-hover" role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={expected.length} aria-label="Reports submitted today">
-          <div className="h-full rounded-full bg-positive transition-[width] duration-500" style={{ width: `${pct}%` }} />
+          <div className="reveal-x h-full rounded-full bg-positive transition-[width] duration-500" style={{ width: `${pct}%` }} />
         </div>
         {pending.length === 0 ? (
           <p className="mt-4 flex items-center gap-2 text-sm text-positive">
@@ -36,8 +36,8 @@ export function SubmissionTracker({ date, expected, submittedIds, kindLabel }: P
           <>
             <p className="mt-4 mb-2 text-xs font-semibold tracking-wider text-ink-faint uppercase">Still to submit</p>
             <ul className="flex flex-wrap gap-2">
-              {pending.map((e) => (
-                <li key={e.id} className="flex items-center gap-2 rounded-full border border-line py-1 pr-3 pl-1 text-xs text-ink">
+              {pending.map((e, i) => (
+                <li key={e.id} className="row-in flex items-center gap-2 rounded-full border border-line py-1 pr-3 pl-1 text-xs text-ink" style={stagger(i)}>
                   <Avatar rep={e} size="sm" />
                   {e.name}
                 </li>

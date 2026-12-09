@@ -3,11 +3,11 @@ import { json, readJson, route } from "@/server/http";
 import { getSettings, listBackgrounds, saveSettings } from "@/server/settings";
 import { settingsBody } from "@/server/validation";
 
-/** The signed-in user's own settings and their uploaded images. Everyone has their own; nobody can see another's. */
+/** The signed-in user's own settings, uploaded images and whether they've seen the tour. Everyone has their own; nobody can see another's. */
 export const GET = route(async () => {
   const { userId } = await requireSession();
-  const [settings, backgrounds] = await Promise.all([getSettings(userId), listBackgrounds(userId)]);
-  return json({ settings, backgrounds });
+  const [{ settings, tourSeen }, backgrounds] = await Promise.all([getSettings(userId), listBackgrounds(userId)]);
+  return json({ settings, backgrounds, tourSeen });
 });
 
 export const PUT = route(async (request) => {

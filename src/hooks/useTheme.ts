@@ -8,6 +8,7 @@ const STORAGE_KEY = "cus-sales-desk:theme";
 /** Last applied per-user look (mode, CSS variables, background kind), so the page paints correctly before any request. */
 export const APPEARANCE_KEY = "cus-sales-desk:appearance";
 const listeners = new Set<() => void>();
+let switchTimer = 0;
 
 function subscribe(cb: () => void) {
   listeners.add(cb);
@@ -29,7 +30,14 @@ export function useTheme() {
   const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const setTheme = useCallback((next: Theme) => {
-    document.documentElement.dataset.theme = next;
+    const root = document.documentElement;
+    // Only an actual change eases (not the initial apply), and never for people who prefer less motion.
+    if (root.dataset.theme !== next && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.dataset.themeSwitching = "";
+      window.clearTimeout(switchTimer);
+      switchTimer = window.setTimeout(() => delete root.dataset.themeSwitching, 350);
+    }
+    root.dataset.theme = next;
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {

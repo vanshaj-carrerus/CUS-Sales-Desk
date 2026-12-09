@@ -3,15 +3,15 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Lock, Pencil, Send } from "lucide-react";
 import { RollupTable } from "@/components/reports/RollupTable";
+import { DatePicker } from "@/components/ui/DatePicker";
 import {
   Avatar,
   Button,
   Card,
   CardHeader,
-  INPUT_CLASS,
   PageHeader,
   SegmentedControl,
-  cn,
+  stagger,
 } from "@/components/ui/primitives";
 import { useReports } from "@/hooks/useReports";
 import { useSession, useToday } from "@/hooks/useSession";
@@ -61,7 +61,7 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
     <>
       <PageHeader title={meta.title} description={meta.description} />
 
-      <Card className="mb-4 p-4">
+      <Card className="stagger-in mb-4 p-4">
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
             {employee ? <Avatar rep={employee} size="lg" /> : <span className="size-11 rounded-full bg-hover" />}
@@ -70,16 +70,10 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
               <p className="truncate text-sm text-ink-muted">{formatLong(date)}</p>
             </div>
           </div>
-          <label className="block w-full sm:w-44">
+          <div data-tour="report-date" className="w-full sm:w-48">
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">Report date</span>
-            <input
-              type="date"
-              value={date}
-              max={today}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-              className={cn(INPUT_CLASS, "h-9 py-0")}
-            />
-          </label>
+            <DatePicker label="Report date" value={date} max={today} onChange={(d) => d && setDate(d)} />
+          </div>
         </div>
       </Card>
 
@@ -101,7 +95,8 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
         />
       ) : null}
 
-      <Card className="mt-6 overflow-hidden">
+      <div data-tour="my-reports" className="stagger-in mt-6" style={stagger(2)}>
+      <Card className="overflow-hidden">
         <CardHeader
           title="My reports"
           description="Weekly and monthly views add up your daily reports automatically."
@@ -111,7 +106,7 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
           {loadStatus === "loading" ? (
             <div className="space-y-3 p-5" aria-busy>
               {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="h-9 animate-pulse rounded-lg bg-hover" />
+                <div key={i} className="h-9 skeleton rounded-lg" />
               ))}
             </div>
           ) : (
@@ -130,6 +125,7 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
           )}
         </div>
       </Card>
+      </div>
     </>
   );
 }
@@ -193,6 +189,7 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
 
   return (
     <form onSubmit={handleSubmit} noValidate>
+      <div data-tour="today-numbers" className="stagger-in" style={stagger(1)}>
       <Card>
         <CardHeader
           title={isToday ? "Today's numbers" : "Numbers for this date"}
@@ -200,7 +197,7 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
         />
         <div className="space-y-4 p-5">
           {existing && canEdit ? (
-            <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-ink">
+            <div className="fade-in flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-ink">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-positive" />
               <p>
                 {isAdmin && !isToday
@@ -210,7 +207,7 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
             </div>
           ) : null}
           {locked ? (
-            <div className="flex items-start gap-2 rounded-xl border border-line-strong bg-hover px-4 py-3 text-sm text-ink">
+            <div className="fade-in flex items-start gap-2 rounded-xl border border-line-strong bg-hover px-4 py-3 text-sm text-ink">
               <Lock className="mt-0.5 size-4 shrink-0 text-ink-muted" />
               <p>
                 This {meta.label.toLowerCase()} report is from an earlier day, so it can no longer be edited here. See it in the table below, or ask an
@@ -234,6 +231,7 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
           </div>
         </div>
       </Card>
+      </div>
     </form>
   );
 }

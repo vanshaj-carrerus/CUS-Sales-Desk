@@ -58,7 +58,7 @@ export function Drawer({ open, title, subtitle, onClose, children, footer }: Dra
             <X className="size-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5">{children}</div>
         {footer ? <div className="border-t border-line bg-surface px-6 py-4">{footer}</div> : null}
       </div>
     </div>

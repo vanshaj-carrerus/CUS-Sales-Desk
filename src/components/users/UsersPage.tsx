@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { MailPlus, Pencil, Power, RotateCw, Trash2, UserPlus } from "lucide-react";
-import { Avatar, Button, Card, CardHeader, EmptyState, IconButton, PageHeader, cn } from "@/components/ui/primitives";
+import { Avatar, Button, Card, CardHeader, EmptyState, IconButton, PageHeader, cn, stagger } from "@/components/ui/primitives";
 import { useSession } from "@/hooks/useSession";
 import { useToast } from "@/hooks/useToast";
 import { formatDateTime } from "@/lib/dates";
@@ -93,7 +93,7 @@ export function UsersPage() {
           ) : users === null ? (
             <div className="space-y-3 p-5" aria-busy>
               {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="h-12 animate-pulse rounded-lg bg-hover" />
+                <div key={i} className="h-12 skeleton rounded-lg" />
               ))}
             </div>
           ) : users.length === 0 ? (
@@ -111,12 +111,12 @@ export function UsersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => {
+                  {users.map((u, i) => {
                     const isSelf = u.id === session?.userId;
                     const status = STATUS_STYLE[u.status];
                     const busy = pending === u.id;
                     return (
-                      <tr key={u.id} className="border-b border-line/60 last:border-0">
+                      <tr key={u.id} className="row-in border-b border-line/60 last:border-0" style={stagger(i)}>
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
                             <Avatar rep={u} />

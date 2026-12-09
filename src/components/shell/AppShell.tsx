@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LogOut, Settings } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
 import { useReports } from "@/hooks/useReports";
 import { useSession } from "@/hooks/useSession";
-import { NAV_BY_ROLE, canAccess, homeFor } from "@/lib/access";
+import { NAV_BY_ROLE, canAccess, homeFor, type NavItem } from "@/lib/access";
 import { initialsFor } from "@/lib/employees";
+import { TourProvider } from "@/components/tour/TourProvider";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** Shows /public/assets/logo.png; until that file exists the lettered badge stands in. */
@@ -40,6 +41,83 @@ export function Logo({ href = "/" }: { href?: string }) {
   );
 }
 
+/**
+ * The sidebar links, with one highlight that slides from the previous page's link to the new one when you navigate,
+ * rather than each link lighting up on its own. It's a single element placed by measuring the current link.
+ */
+function SidebarNav({ items, pathname }: { items: readonly NavItem[]; pathname: string }) {
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const placedOnce = useRef(false);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const pill = pillRef.current;
+    if (!nav || !pill) return;
+
+    const place = () => {
+      const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!active) {
+        pill.style.opacity = "0"; // e.g. on Settings, which isn't one of these links
+        return;
+      }
+      pill.style.opacity = "1";
+      pill.style.height = `${active.offsetHeight}px`;
+      pill.style.transform = `translateY(${active.offsetTop}px)`;
+    };
+    place();
+
+    // The first placement appears in position; only later moves slide.
+    if (!placedOnce.current) {
+      placedOnce.current = true;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      requestAnimationFrame(() => {
+        pill.style.transition = reduce
+          ? "none"
+          : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1), height 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease";
+      });
+    }
+
+    // Keep it lined up if the sidebar is resized or its text reflows.
+    const observer = new ResizeObserver(place);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [pathname, items]);
+
+  return (
+    <nav ref={navRef} aria-label="Primary" className="relative flex flex-col gap-1">
+      <span
+        ref={pillRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 rounded-xl bg-accent/12 before:absolute before:top-2.5 before:bottom-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-accent"
+        style={{ opacity: 0, transition: "none" }}
+      />
+      {items.map((item) => {
+        const active = pathname === item.href;
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.href}
+            data-tour={`nav-${item.href.slice(1)}`}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition",
+              active ? "text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
+            )}
+          >
+            <Icon className={cn("size-[18px] transition-transform group-hover:translate-x-0.5", active ? "text-accent" : "text-ink-faint group-hover:text-ink-muted")} />
+            <span className="flex-1">
+              <span className="block text-sm font-medium leading-tight">{item.label}</span>
+              <span className="block text-xs text-ink-faint">{item.hint}</span>
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -67,35 +145,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="ambient min-h-screen">
+    <TourProvider>
+    <div className="ambient fade-in min-h-screen">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-[var(--sidebar-bg,color-mix(in_srgb,var(--surface)_80%,transparent))] [backdrop-filter:blur(var(--sidebar-blur,8px))] p-4 lg:flex">
         <div className="px-2 pt-1 pb-6">
           <Logo href={homeFor(session)} />
         </div>
-        <nav aria-label="Primary" className="flex flex-col gap-1">
-          {nav.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "group flex items-center gap-3 rounded-xl px-3 py-2.5 transition",
-                  active ? "bg-accent/12 text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
-                )}
-              >
-                <Icon className={cn("size-[18px]", active ? "text-accent" : "text-ink-faint group-hover:text-ink-muted")} />
-                <span className="flex-1">
-                  <span className="block text-sm font-medium leading-tight">{item.label}</span>
-                  <span className="block text-xs text-ink-faint">{item.hint}</span>
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
+        <SidebarNav items={nav} pathname={pathname} />
 
         <div className="mt-auto space-y-2">
           <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas/50 p-3">
@@ -114,6 +171,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <Link
             href="/settings"
+            data-tour="settings"
             aria-current={pathname === "/settings" ? "page" : undefined}
             className={cn(
               "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm transition hover:bg-hover hover:text-ink",
@@ -139,6 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
           <Link
             href="/settings"
+            data-tour="settings"
             aria-label="Settings"
             className="inline-flex size-9 items-center justify-center rounded-lg border border-line text-ink-muted transition hover:bg-hover hover:text-ink"
           >
@@ -156,7 +215,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="px-4 py-6 pb-28 sm:px-6 lg:ml-64 lg:px-10 lg:py-9 lg:pb-12">
-        <div className="mx-auto max-w-7xl">{children}</div>
+        {/* Keyed by route so each page eases in when you navigate. */}
+        <div key={pathname} className="page-in mx-auto max-w-7xl">
+          {children}
+        </div>
       </main>
 
       {/* Mobile bottom navigation */}
@@ -171,6 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           return (
             <Link
               key={item.href}
+                data-tour={`nav-${item.href.slice(1)}`}
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
@@ -185,5 +248,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
     </div>
+    </TourProvider>
   );
 }

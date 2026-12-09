@@ -167,7 +167,7 @@ export const usersApi = {
 // --------------------------------------------------------------------------
 
 export const settingsApi = {
-  get(): Promise<{ settings: UserSettings; backgrounds: BackgroundInfo[] }> {
+  get(): Promise<{ settings: UserSettings; backgrounds: BackgroundInfo[]; tourSeen: boolean }> {
     return api("/api/settings");
   },
   async save(settings: UserSettings): Promise<UserSettings> {
@@ -180,5 +180,8 @@ export const settingsApi = {
   },
   async remove(id: string): Promise<void> {
     await api(`/api/settings/backgrounds/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+  async markTourSeen(): Promise<void> {
+    await api("/api/settings/tour", { method: "POST" });
   },
 };

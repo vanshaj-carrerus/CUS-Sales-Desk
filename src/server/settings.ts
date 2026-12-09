@@ -21,16 +21,29 @@ export function sniffImage(bytes: Uint8Array): BackgroundDoc["mime"] | null {
   return null;
 }
 
-export async function getSettings(userId: string): Promise<UserSettings> {
+export async function getSettings(userId: string): Promise<{ settings: UserSettings; tourSeen: boolean }> {
   const doc = await (await userSettingsCollection()).findOne({ _id: userId });
-  if (!doc) return DEFAULT_SETTINGS;
-  // Merged over the defaults so fields added in later versions are always present.
+  if (!doc) return { settings: DEFAULT_SETTINGS, tourSeen: false };
   return {
-    ...DEFAULT_SETTINGS,
-    ...doc.settings,
-    colors: { ...DEFAULT_SETTINGS.colors, ...doc.settings.colors },
-    background: { ...DEFAULT_SETTINGS.background, ...doc.settings.background },
+    // Merged over the defaults so fields added in later versions are always present.
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...doc.settings,
+      colors: { ...DEFAULT_SETTINGS.colors, ...doc.settings.colors },
+      background: { ...DEFAULT_SETTINGS.background, ...doc.settings.background },
+    },
+    tourSeen: Boolean(doc.tourSeenAt),
   };
+}
+
+/** Remembers that this person has been through (or skipped) the first-login tour. Safe to repeat. */
+export async function markTourSeen(userId: string): Promise<void> {
+  const now = new Date();
+  await (await userSettingsCollection()).updateOne(
+    { _id: userId },
+    { $set: { tourSeenAt: now }, $setOnInsert: { settings: DEFAULT_SETTINGS, updatedAt: now } },
+    { upsert: true },
+  );
 }
 
 export async function saveSettings(userId: string, settings: UserSettings): Promise<UserSettings> {

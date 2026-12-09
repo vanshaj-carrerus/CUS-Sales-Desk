@@ -82,6 +82,8 @@ export interface UserSettingsDoc {
   /** The user's id. */
   _id: string;
   settings: UserSettings;
+  /** When they finished or skipped the first-login tour. Absent until then. */
+  tourSeenAt?: Date | null;
   updatedAt: Date;
 }
 

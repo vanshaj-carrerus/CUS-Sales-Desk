@@ -85,7 +85,7 @@ const settingsValidator = {
   $jsonSchema: {
     bsonType: "object",
     required: ["_id", "settings", "updatedAt"],
-    properties: { _id: { bsonType: "string" }, settings: { bsonType: "object" }, updatedAt: { bsonType: "date" } },
+    properties: { _id: { bsonType: "string" }, settings: { bsonType: "object" }, tourSeenAt: nullable("date"), updatedAt: { bsonType: "date" } },
   },
 };
 

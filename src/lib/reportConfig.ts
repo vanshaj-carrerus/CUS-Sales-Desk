@@ -83,13 +83,10 @@ export const autoTotalGeneration = (m: Pick<LeadGenMetrics, "linkedinLeads" | "r
 
 export type FieldErrors<M> = Partial<Record<keyof M, string>>;
 
-/** Required-ness is only enforced on submit (`strict`); relational rules always apply. */
+/** Only enforced on submit (`strict`). The numbers aren't cross-checked: people report what they did. */
 export function validateCalling(m: CallingMetrics, strict: boolean): FieldErrors<CallingMetrics> {
   const errors: FieldErrors<CallingMetrics> = {};
   if (strict && m.calls === 0) errors.calls = "Enter the number of calls made.";
-  if (m.voicemails + m.connected > m.calls) {
-    errors.connected = "VM + connected can't exceed total calls.";
-  }
   return errors;
 }
 
