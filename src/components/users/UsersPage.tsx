@@ -1,0 +1,210 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { MailPlus, Pencil, Power, RotateCw, Trash2, UserPlus } from "lucide-react";
+import { Avatar, Button, Card, CardHeader, EmptyState, IconButton, PageHeader, cn } from "@/components/ui/primitives";
+import { useSession } from "@/hooks/useSession";
+import { useToast } from "@/hooks/useToast";
+import { formatDateTime } from "@/lib/dates";
+import { KIND_META } from "@/lib/reportConfig";
+import { usersApi, type UserMutation } from "@/lib/reportsRepository";
+import type { UserAccount, UserStatus } from "@/types/sales";
+import { DeleteUserDrawer, EditUserDrawer, InviteDrawer } from "./UserDrawers";
+
+const STATUS_STYLE: Record<UserStatus, { label: string; className: string }> = {
+  active: { label: "Active", className: "bg-positive/15 text-positive" },
+  invited: { label: "Invited", className: "bg-warn/15 text-warn" },
+  disabled: { label: "Disabled", className: "bg-hover text-ink-faint" },
+};
+
+export function UsersPage() {
+  const { session } = useSession();
+  const { notify } = useToast();
+  const [users, setUsers] = useState<UserAccount[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [editing, setEditing] = useState<UserAccount | null>(null);
+  const [deleting, setDeleting] = useState<UserAccount | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    usersApi
+      .list()
+      .then((list) => {
+        if (!cancelled) setUsers(list);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Couldn't load users.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const upsert = useCallback((user: UserAccount) => {
+    setUsers((prev) => {
+      const list = prev ?? [];
+      return list.some((u) => u.id === user.id) ? list.map((u) => (u.id === user.id ? user : u)) : [...list, user];
+    });
+  }, []);
+
+  /** Shows the right toast: success only if the email (when one was involved) really went out. */
+  const finish = useCallback(
+    (result: UserMutation, successTitle: string) => {
+      upsert(result.user);
+      if (result.emailSent === false) {
+        notify({ tone: "error", title: "Saved, but the email didn't go out", description: `${result.emailError ?? ""} Use “Resend invitation” to try again.`.trim() });
+      } else {
+        notify({ tone: "success", title: successTitle, description: result.user.name });
+      }
+    },
+    [notify, upsert],
+  );
+
+  const act = async (user: UserAccount, task: () => Promise<UserMutation>, successTitle: string, failTitle: string) => {
+    setPending(user.id);
+    try {
+      finish(await task(), successTitle);
+    } catch (err) {
+      notify({ tone: "error", title: failTitle, description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Users"
+        description="Only people you invite can sign in. Employees file reports; admins manage users and see everything."
+        actions={
+          <Button variant="primary" onClick={() => setInviting(true)}>
+            <UserPlus className="size-4" /> Invite user
+          </Button>
+        }
+      />
+
+      <Card className="overflow-hidden">
+        <CardHeader title="Accounts" description={users ? `${users.length} in total` : undefined} />
+        <div className="mt-4">
+          {loadError ? (
+            <EmptyState title="Couldn't load users" description={loadError} />
+          ) : users === null ? (
+            <div className="space-y-3 p-5" aria-busy>
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="h-12 animate-pulse rounded-lg bg-hover" />
+              ))}
+            </div>
+          ) : users.length === 0 ? (
+            <EmptyState title="No users yet" description="Invite your first teammate to get started." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-sm">
+                <thead>
+                  <tr className="border-y border-line text-xs text-ink-faint">
+                    <th className="px-5 py-2.5 font-medium">User</th>
+                    <th className="px-3 py-2.5 font-medium">Role</th>
+                    <th className="px-3 py-2.5 font-medium">Status</th>
+                    <th className="px-3 py-2.5 font-medium">Last sign-in</th>
+                    <th className="px-5 py-2.5 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => {
+                    const isSelf = u.id === session?.userId;
+                    const status = STATUS_STYLE[u.status];
+                    const busy = pending === u.id;
+                    return (
+                      <tr key={u.id} className="border-b border-line/60 last:border-0">
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-3">
+                            <Avatar rep={u} />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-ink">
+                                {u.name} {isSelf ? <span className="text-xs font-normal text-ink-faint">(you)</span> : null}
+                              </p>
+                              <p className="truncate text-xs text-ink-faint">{u.email}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-ink">
+                          {u.role === "admin" ? "Admin" : "Employee"}
+                          {u.focus ? <span className="block text-xs text-ink-faint">Usually {KIND_META[u.focus].label.toLowerCase()}</span> : null}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", status.className)}>{status.label}</span>
+                          {u.inviteExpiresAt ? (
+                            <span className="mt-0.5 block text-xs text-ink-faint">Link expires {formatDateTime(u.inviteExpiresAt)}</span>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-3 text-ink-muted">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}</td>
+                        <td className="px-5 py-3">
+                          <div className="flex justify-end gap-1">
+                            <IconButton label={`Edit ${u.name}`} title="Edit" onClick={() => setEditing(u)} disabled={busy}>
+                              <Pencil />
+                            </IconButton>
+                            {u.status !== "disabled" ? (
+                              <IconButton
+                                label={u.status === "invited" ? `Resend invitation to ${u.name}` : `Send ${u.name} a password reset link`}
+                                title={u.status === "invited" ? "Resend invitation" : "Send password reset link"}
+                                disabled={busy}
+                                onClick={() =>
+                                  act(
+                                    u,
+                                    () => usersApi.resendInvite(u.id),
+                                    u.status === "invited" ? "Invitation sent" : "Reset link sent",
+                                    "Couldn't send the email",
+                                  )
+                                }
+                              >
+                                {u.status === "invited" ? <MailPlus /> : <RotateCw />}
+                              </IconButton>
+                            ) : null}
+                            {!isSelf && u.status !== "invited" ? (
+                              <IconButton
+                                label={u.status === "active" ? `Disable ${u.name}` : `Enable ${u.name}`}
+                                title={u.status === "active" ? "Disable account" : "Enable account"}
+                                disabled={busy}
+                                onClick={() =>
+                                  act(
+                                    u,
+                                    () => usersApi.update(u.id, { status: u.status === "active" ? "disabled" : "active" }),
+                                    u.status === "active" ? "Account disabled" : "Account enabled",
+                                    "Couldn't update the account",
+                                  )
+                                }
+                              >
+                                <Power />
+                              </IconButton>
+                            ) : null}
+                            {!isSelf ? (
+                              <IconButton variant="danger" label={`Delete ${u.name}`} title="Delete" disabled={busy} onClick={() => setDeleting(u)}>
+                                <Trash2 />
+                              </IconButton>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <InviteDrawer open={inviting} onClose={() => setInviting(false)} onSaved={finish} />
+      <EditUserDrawer user={editing} isSelf={editing?.id === session?.userId} onClose={() => setEditing(null)} onSaved={finish} />
+      <DeleteUserDrawer
+        user={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={(u) => {
+          setUsers((prev) => (prev ?? []).filter((x) => x.id !== u.id));
+          notify({ tone: "success", title: "User deleted", description: u.name });
+        }}
+      />
+    </>
+  );
+}

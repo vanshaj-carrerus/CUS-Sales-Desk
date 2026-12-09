@@ -1,26 +1,156 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* `light:` utilities apply only under the light theme */
+@custom-variant light (&:where([data-theme="light"] *));
+
+/* ---------- Design tokens: dark is the default, light overrides ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0f172a;
+  --surface: #131c33;
+  --elevated: #1a2540;
+  --line: rgb(148 163 184 / 0.16);
+  --line-strong: rgb(148 163 184 / 0.3);
+  --ink: #e8edf7;
+  --ink-muted: #9aa8c2;
+  --ink-faint: #6b7a96;
+  --accent: #818cf8;
+  --accent-strong: #6366f1;
+  --accent-ink: #ffffff;
+  --positive: #34d399;
+  --info: #22d3ee;
+  --warn: #fbbf24;
+  --danger: #fb7185;
+  --hover: rgb(148 163 184 / 0.08);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset;
+  --bg-dim-rgb: 0 0 0;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f4f6fb;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --line: rgb(15 23 42 / 0.1);
+  --line-strong: rgb(15 23 42 / 0.2);
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --ink-faint: #64748b;
+  --accent: #4f46e5;
+  --accent-strong: #4f46e5;
+  --accent-ink: #ffffff;
+  --positive: #059669;
+  --info: #0891b2;
+  --warn: #b45309;
+  --danger: #e11d48;
+  --hover: rgb(15 23 42 / 0.05);
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  --bg-dim-rgb: 255 255 255;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-positive: var(--positive);
+  --color-info: var(--info);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-hover: var(--hover);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* Headings have their own colour token so people can restyle them apart from body text. */
+:root { --heading: var(--ink); }
+h1, h2, h3 { color: var(--heading); }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
 }
+
+/* ---------- Page background ----------
+   One fixed layer behind everything. By default it shows /public/assets/background.png when that file exists
+   (the server marks <html data-default-bg>); a person's own choice sets --bg-image and friends inline. */
+.app-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(var(--bg-blur, 0px));
+  transform: scale(1.06); /* hides the soft edges blur leaves at the borders */
+}
+:root[data-default-bg] { --bg-dim: 0.4; }
+:root[data-default-bg] .app-bg { background-image: var(--bg-image, url("/assets/background.png")); }
+.app-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--bg-dim-rgb, 0 0 0) / var(--bg-dim, 0));
+}
+
+/* Subtle ambient glow behind the workspace */
+.ambient {
+  background:
+    radial-gradient(60rem 28rem at 85% -10%, rgb(99 102 241 / 0.14), transparent 60%),
+    radial-gradient(40rem 22rem at -5% 110%, rgb(34 211 238 / 0.06), transparent 60%);
+}
+
+:root[data-theme="light"] .ambient {
+  background: radial-gradient(60rem 28rem at 85% -10%, rgb(99 102 241 / 0.08), transparent 60%);
+}
+
+/* The decorative glow gives way to any background image or colour. */
+:root[data-bg="custom"] .ambient,
+:root[data-default-bg]:not([data-bg="custom"]) .ambient {
+  background: none;
+}
+
+/* ---------- Motion ---------- */
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes row-flash {
+  0% { background-color: rgb(99 102 241 / 0.28); }
+  100% { background-color: transparent; }
+}
+
+.drawer-in { animation: slide-in-right 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.fade-in { animation: fade-in 180ms ease-out; }
+.toast-in, .rise-in { animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.row-flash { animation: row-flash 2.4s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-in, .fade-in, .toast-in, .rise-in, .row-flash { animation: none; }
+}
+
+/* Inputs: consistent date-picker affordance in both themes */
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.6; cursor: pointer; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+::selection { background: rgb(129 140 248 / 0.35); }
