@@ -32,12 +32,13 @@ export async function findReport(id: string): Promise<Report | null> {
 }
 
 /** The unique `_id` is what stops a second report for the same employee, kind and day, even under concurrent submits. */
-export async function createReport(employeeId: string, input: CreateReportBody): Promise<Report> {
+export async function createReport(employeeId: string, employeeName: string, input: CreateReportBody): Promise<Report> {
   const reports = await reportsCollection();
   const doc = {
     _id: reportId(input.kind, input.date, employeeId),
     kind: input.kind,
     employeeId,
+    employeeName,
     date: input.date,
     metrics: input.metrics,
     submittedAt: new Date(),

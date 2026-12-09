@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Save } from "lucide-react";
 import { MetricsEditor } from "@/components/entry/MetricsEditor";
 import { Drawer } from "@/components/ui/Drawer";
-import { Avatar, Button } from "@/components/ui/primitives";
+import { Avatar, Button, DeletedBadge } from "@/components/ui/primitives";
 import { useReports } from "@/hooks/useReports";
 import { useToast } from "@/hooks/useToast";
 import { formatDateTime, formatLong } from "@/lib/dates";
@@ -73,7 +73,10 @@ function EditBody({ report, onDone }: { report: Report; onDone: () => void }) {
       <div className="flex items-center gap-3">
         {employee ? <Avatar rep={employee} size="lg" /> : null}
         <div>
-          <p className="font-medium text-ink">{employee?.name}</p>
+          <p className="flex items-center gap-2 font-medium text-ink">
+            {employee?.name}
+            {employee?.deleted ? <DeletedBadge /> : null}
+          </p>
           <p className="text-xs text-ink-faint">
             Submitted {formatDateTime(report.submittedAt)}
             {report.updatedAt ? ` · edited by ${report.updatedBy} ${formatDateTime(report.updatedAt)}` : ""}

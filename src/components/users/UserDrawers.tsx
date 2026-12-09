@@ -214,13 +214,13 @@ function DeleteForm({ user, onClose, onDeleted }: { user: UserAccount; onClose: 
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-muted">
-        This permanently removes the account and signs them out everywhere. It can&apos;t be undone. To keep their history but stop them signing in, disable
-        the account instead.
+        This permanently removes the account and signs them out everywhere. It can&apos;t be undone. Any reports they filed stay, shown under their name.
+        To keep the account but stop them signing in, disable it instead.
       </p>
       {user.role === "employee" ? (
         <label className="flex items-start gap-2 text-sm text-ink">
           <input type="checkbox" checked={withReports} disabled={busy} onChange={(e) => setWithReports(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
-          <span>Also delete all of their reports. If you leave this off and they have reports, the delete is refused.</span>
+          <span>Also delete all of their reports.</span>
         </label>
       ) : null}
       {error ? (

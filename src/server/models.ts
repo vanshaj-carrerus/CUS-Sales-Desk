@@ -66,6 +66,8 @@ interface ReportDocBase {
   /** Deterministic `${kind}-${date}-${employeeId}`, so the primary key also enforces one report per employee, kind and day. */
   _id: string;
   employeeId: string;
+  /** The person's name when they filed it. Absent on reports filed before this was recorded. */
+  employeeName?: string;
   /** Calendar day, `YYYY-MM-DD`. Kept as a string so it never shifts with time zones. */
   date: string;
   submittedAt: Date;
@@ -146,6 +148,7 @@ export function toReport(doc: ReportDoc): Report {
     id: doc._id,
     kind: doc.kind,
     employeeId: doc.employeeId,
+    ...(doc.employeeName ? { employeeName: doc.employeeName } : {}),
     date: doc.date,
     // Lead reports saved before the total was editable don't store it: they used LinkedIn + Recruiter.
     metrics:

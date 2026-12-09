@@ -69,6 +69,7 @@ const reportValidator = {
       _id: { bsonType: "string" },
       kind: { enum: ["calling", "lead_generation"] },
       employeeId: { bsonType: "string" },
+      employeeName: { bsonType: "string", maxLength: 80 },
       date: { bsonType: "string", pattern: DATE_PATTERN },
       submittedAt: { bsonType: "date" },
       updatedAt: { bsonType: ["date", "null"] },

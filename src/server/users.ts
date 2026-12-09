@@ -206,14 +206,13 @@ export async function deleteUser(actor: Session, id: string, withReports: boolea
   }
 
   const reports = await reportsCollection();
-  const reportCount = await reports.countDocuments({ employeeId: id });
-  if (reportCount > 0 && !withReports) {
-    throw new ApiError(
-      409,
-      `${target.name} has ${reportCount} report${reportCount === 1 ? "" : "s"}. Disable the account to keep them, or delete the account together with its reports.`,
-    );
+  if (withReports) {
+    await reports.deleteMany({ employeeId: id });
+  } else {
+    // The reports stay. Ones filed before names were recorded on reports get this person's name now, so they
+    // can still be labelled once the account is gone.
+    await reports.updateMany({ employeeId: id, employeeName: { $exists: false } }, { $set: { employeeName: target.name } });
   }
-  if (reportCount > 0) await reports.deleteMany({ employeeId: id });
   await users.deleteOne({ _id: id });
   await deleteAllForUser(id);
 }

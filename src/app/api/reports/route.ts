@@ -22,10 +22,10 @@ export const GET = route(async (request) => {
 
 /** Anyone signed in (employee or admin) files their own daily report, calling or lead generation. One per kind and day; a second one is a 409. */
 export const POST = route(async (request) => {
-  const { userId: employeeId } = await requireSession();
+  const { userId: employeeId, name } = await requireSession();
   const body = await readJson(request, createReportBody);
   if (body.employeeId && body.employeeId !== employeeId) {
     throw new ApiError(403, "You can only submit reports for yourself.");
   }
-  return json({ report: await createReport(employeeId, body) }, { status: 201 });
+  return json({ report: await createReport(employeeId, name, body) }, { status: 201 });
 });

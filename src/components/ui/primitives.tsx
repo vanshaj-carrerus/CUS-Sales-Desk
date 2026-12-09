@@ -158,6 +158,18 @@ export function Avatar({ rep, size = "md" }: { rep: Pick<Employee, "initials" | 
   );
 }
 
+/** Small tag shown after the name of someone whose account has been deleted; hovering it explains. */
+export function DeletedBadge() {
+  return (
+    <span
+      title="Deleted user"
+      className="inline-flex shrink-0 cursor-help items-center rounded-full border border-line-strong bg-hover px-1.5 py-0.5 text-[10px] leading-none font-medium text-ink-muted"
+    >
+      Deleted
+    </span>
+  );
+}
+
 export function EmptyState({ title, description }: { title: string; description: string }) {
   return (
     <div className="fade-in px-6 py-12 text-center">

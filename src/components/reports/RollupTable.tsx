@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Avatar, Button, EmptyState, cn, stagger } from "@/components/ui/primitives";
+import { Avatar, Button, DeletedBadge, EmptyState, cn, stagger } from "@/components/ui/primitives";
 import { COLUMNS, formatMetric } from "@/lib/reportConfig";
 import type { RollupRow } from "@/lib/rollups";
 import type { Employee, Granularity, MetricValues, ReportKind } from "@/types/sales";
@@ -90,6 +90,7 @@ export function RollupTable({
                         <div className="flex items-center gap-2.5">
                           {employee ? <Avatar rep={employee} size="sm" /> : null}
                           <span className="text-ink">{employee?.name ?? row.employeeId}</span>
+                          {employee?.deleted ? <DeletedBadge /> : null}
                         </div>
                       ) : (
                         <span className="font-medium text-ink">{row.label}</span>

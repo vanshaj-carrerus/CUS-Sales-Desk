@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useSession } from "@/hooks/useSession";
+import { FORMER_EMPLOYEE_COLOR, initialsFor } from "@/lib/employees";
 import { createApiRepository } from "@/lib/reportsRepository";
 import type { Employee, NewReportInput, Report, Session } from "@/types/sales";
 
@@ -68,6 +69,19 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
   const reports = useMemo(() => (current && !current.failed ? current.reports : []), [current]);
   const employees = useMemo(() => allEmployees.filter((e) => e.active), [allEmployees]);
 
+  // People whose account is gone but whose reports remain: labelled from the name saved on the report, with the
+  // default colour. They are only ever looked up (to label a row), never listed in pickers or charts.
+  const former = useMemo(() => {
+    const known = new Set(allEmployees.map((e) => e.id));
+    const map = new Map<string, Employee>();
+    for (const r of reports) {
+      if (r.employeeName && !known.has(r.employeeId) && !map.has(r.employeeId)) {
+        map.set(r.employeeId, { id: r.employeeId, name: r.employeeName, initials: initialsFor(r.employeeName), color: FORMER_EMPLOYEE_COLOR, focus: null, active: false, deleted: true });
+      }
+    }
+    return map;
+  }, [allEmployees, reports]);
+
   const upsert = useCallback((report: Report) => {
     setState((prev) => {
       if (!prev || prev.failed) return prev;
@@ -88,11 +102,11 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       loadStatus,
       employees,
       reports,
-      getEmployee: (id) => allEmployees.find((e) => e.id === id),
+      getEmployee: (id) => allEmployees.find((e) => e.id === id) ?? former.get(id),
       submitReport,
       updateReport,
     }),
-    [loadStatus, employees, reports, allEmployees, submitReport, updateReport],
+    [loadStatus, employees, reports, allEmployees, former, submitReport, updateReport],
   );
 
   return <ReportsContext.Provider value={value}>{children}</ReportsContext.Provider>;
