@@ -55,7 +55,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(() => {
     if (!session) return;
-    setRun({ steps: tourSteps(session.role, session.name), returnTo: pathname });
+    setRun({ steps: tourSteps(session.role, session.name, !!session.owner), returnTo: pathname });
   }, [session, pathname]);
 
   const finish = useCallback(() => {

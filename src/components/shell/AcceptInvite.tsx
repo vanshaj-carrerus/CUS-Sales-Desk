@@ -1,22 +1,35 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, MailCheck } from "lucide-react";
-import { Button, Card, INPUT_CLASS } from "@/components/ui/primitives";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, CircleAlert, KeyRound, Lock, MailCheck, PartyPopper, ShieldCheck } from "lucide-react";
+import { Button, stagger } from "@/components/ui/primitives";
 import { useSession } from "@/hooks/useSession";
 import { homeFor } from "@/lib/access";
 import { inviteApi, type InvitePreview } from "@/lib/reportsRepository";
-import { ThemeToggle } from "./ThemeToggle";
-import { Logo } from "./AppShell";
+import { AuthBadge, AuthError, AuthField, AuthShell, AuthSubmit } from "./AuthShell";
 
 const RESEND_SECONDS = 60;
+const CODE_LENGTH = 6;
 
 type Phase =
   | { kind: "loading" }
   | { kind: "invalid"; message: string }
   | { kind: "password"; invite: InvitePreview }
   | { kind: "verify"; invite: InvitePreview; notice: string | null };
+
+/** 0 (nothing typed) to 4. Only a hint for the person; the server enforces the real rules. */
+function passwordStrength(pw: string): { score: number; label: string } {
+  if (!pw) return { score: 0, label: "" };
+  if (pw.length < 8) return { score: 1, label: "Too short" };
+  let score = 1;
+  if (pw.length >= 12) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw) && /\d/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+  return { score, label: ["", "Weak", "Okay", "Good", "Strong"][score] };
+}
+
+const METER_COLOR = ["", "bg-danger", "bg-warn", "bg-info", "bg-positive"] as const;
 
 export function AcceptInvite() {
   const router = useRouter();
@@ -65,8 +78,10 @@ export function AcceptInvite() {
     }
   };
 
+  const strength = passwordStrength(password);
   const passwordError =
     password.length > 0 && password.length < 8 ? "Use at least 8 characters." : confirm.length > 0 && confirm !== password ? "The passwords don't match." : null;
+  const passwordsMatch = confirm.length > 0 && confirm === password;
 
   const submitPassword = (event: FormEvent) => {
     event.preventDefault();
@@ -87,7 +102,7 @@ export function AcceptInvite() {
 
   const submitCode = (event: FormEvent) => {
     event.preventDefault();
-    if (code.length !== 6) return;
+    if (code.length !== CODE_LENGTH) return;
     void run(async () => {
       const session = await inviteApi.verify(token, code);
       adopt(session);
@@ -103,116 +118,231 @@ export function AcceptInvite() {
       setPhase((p) => (p.kind === "verify" ? { ...p, notice: "A new code is on its way." } : p));
     });
 
+  const step = phase.kind === "verify" ? 2 : 1;
+
   return (
-    <div className="ambient flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
-      <div className="mb-8">
-        <Logo />
-      </div>
+    <AuthShell
+      stageTitle={
+        <>
+          Your desk is ready.
+          <br />
+          <span className="login-shine-text">Let&apos;s get you in.</span>
+        </>
+      }
+      stageText="Set a password, confirm your email with a quick code, and you're straight into the team's numbers."
+    >
+      {phase.kind === "loading" ? (
+        <div className="space-y-4" aria-busy aria-label="Loading your invitation">
+          <div className="h-7 w-28 skeleton rounded-full" />
+          <div className="h-9 w-3/4 skeleton rounded-lg" />
+          <div className="h-4 w-full skeleton rounded" />
+          <div className="mt-8 h-12 skeleton rounded-xl" />
+          <div className="h-12 skeleton rounded-xl" />
+          <div className="h-12 skeleton rounded-xl" />
+        </div>
+      ) : null}
 
-      <Card className="rise-in w-full max-w-sm p-6">
-        {phase.kind === "loading" ? (
-          <div className="space-y-3" aria-busy>
-            <div className="h-6 w-2/3 skeleton rounded" />
-            <div className="h-10 skeleton rounded-lg" />
-            <div className="h-10 skeleton rounded-lg" />
-          </div>
-        ) : null}
-
-        {phase.kind === "invalid" ? (
-          <div className="fade-in text-center">
-            <h1 className="text-lg font-semibold text-ink">Can&apos;t open this invitation</h1>
-            <p role="alert" className="mt-2 text-sm text-ink-muted">
-              {phase.message}
-            </p>
-            <Button className="mt-5" onClick={() => router.push("/")}>
+      {phase.kind === "invalid" ? (
+        <div className="fade-in">
+          <span className="login-reveal flex size-14 items-center justify-center rounded-2xl border border-danger/30 bg-danger/10 text-danger" style={stagger(1)}>
+            <CircleAlert className="size-7" />
+          </span>
+          <h1 className="login-reveal mt-6 text-[1.65rem] leading-tight font-semibold tracking-tight text-ink" style={stagger(2)}>
+            Can&apos;t open this invitation
+          </h1>
+          <p role="alert" className="login-reveal mt-2 text-sm leading-relaxed text-ink-muted" style={stagger(3)}>
+            {phase.message}
+          </p>
+          <div className="login-reveal mt-8" style={stagger(4)}>
+            <Button variant="primary" className="login-submit h-12 w-full rounded-xl text-[15px]" onClick={() => router.push("/")}>
+              <span className="login-sheen" aria-hidden />
               Go to sign in
             </Button>
           </div>
-        ) : null}
+        </div>
+      ) : null}
 
-        {phase.kind === "password" ? (
-          <form className="fade-in space-y-4" onSubmit={submitPassword}>
-            <div>
-              <h1 className="text-lg font-semibold text-ink">Welcome, {phase.invite.name}</h1>
-              <p className="mt-1 text-sm text-ink-muted">
-                Choose a password for <span className="font-medium text-ink">{phase.invite.email}</span>. We&apos;ll then email a code to confirm it&apos;s you.
-              </p>
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-ink-muted">New password</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                required
-                value={password}
-                disabled={busy}
-                onChange={(e) => setPassword(e.target.value)}
-                className={`${INPUT_CLASS} h-10 py-0`}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-ink-muted">Confirm password</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                required
-                value={confirm}
-                disabled={busy}
-                onChange={(e) => setConfirm(e.target.value)}
-                className={`${INPUT_CLASS} h-10 py-0`}
-              />
-            </label>
-            {passwordError || error ? (
-              <p role="alert" className="text-sm text-danger">
-                {passwordError ?? error}
-              </p>
-            ) : null}
-            <Button type="submit" variant="primary" className="h-10 w-full" disabled={busy || !password || confirm !== password || password.length < 8}>
-              {busy ? "Saving…" : "Continue"} <ArrowRight className="size-4" />
-            </Button>
-          </form>
-        ) : null}
+      {phase.kind === "password" || phase.kind === "verify" ? <Steps current={step} /> : null}
 
-        {phase.kind === "verify" ? (
-          <form className="fade-in space-y-4" onSubmit={submitCode}>
-            <div>
-              <span className="flex size-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                <MailCheck className="size-5" />
+      {phase.kind === "password" ? (
+        <div className="fade-in" key="password">
+          <AuthBadge icon={PartyPopper}>You&apos;re invited</AuthBadge>
+          <h1 className="login-reveal login-title text-[1.85rem] leading-tight font-semibold tracking-tight" style={stagger(2)}>
+            Welcome, {phase.invite.name}
+          </h1>
+          <p className="login-reveal mt-2 text-sm leading-relaxed text-ink-muted" style={stagger(3)}>
+            Choose a password for <span className="font-medium text-ink">{phase.invite.email}</span>. We&apos;ll then email a code to confirm it&apos;s you.
+          </p>
+
+          <div className={`login-reveal mt-8 ${error ? "login-shake" : ""}`} style={stagger(4)}>
+            <form className="space-y-5" onSubmit={submitPassword}>
+              <div>
+                <AuthField
+                  label="New password"
+                  icon={Lock}
+                  reveal
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={password}
+                  disabled={busy}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <div className="mt-2.5 flex items-center gap-3" aria-live="polite">
+                  <div className="flex flex-1 gap-1.5" aria-hidden>
+                    {[1, 2, 3, 4].map((n) => (
+                      <span key={n} className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                        <span
+                          className={`block h-full origin-left rounded-full transition-transform duration-300 ${METER_COLOR[Math.max(strength.score, 1)]} ${strength.score >= n ? "scale-x-100" : "scale-x-0"}`}
+                        />
+                      </span>
+                    ))}
+                  </div>
+                  <span className="w-16 text-right text-xs font-medium text-ink-muted">{strength.label || "8+ characters"}</span>
+                </div>
+              </div>
+
+              <div>
+                <AuthField
+                  label="Confirm password"
+                  icon={ShieldCheck}
+                  reveal
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={confirm}
+                  disabled={busy}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+                {passwordsMatch ? (
+                  <p className="rise-in mt-2 flex items-center gap-1.5 text-xs font-medium text-positive">
+                    <Check className="size-3.5" /> Passwords match
+                  </p>
+                ) : null}
+              </div>
+
+              {passwordError || error ? <AuthError>{passwordError ?? error}</AuthError> : null}
+              <AuthSubmit busy={busy} busyLabel="Saving…" disabled={!password || confirm !== password || password.length < 8}>
+                Continue
+              </AuthSubmit>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {phase.kind === "verify" ? (
+        <div className="fade-in" key="verify">
+          <span className="login-reveal mb-5 flex size-14 items-center justify-center rounded-2xl border border-accent/30 bg-accent/10 text-accent" style={stagger(1)}>
+            <MailCheck className="size-7" />
+          </span>
+          <h1 className="login-reveal login-title text-[1.85rem] leading-tight font-semibold tracking-tight" style={stagger(2)}>
+            Verify your email
+          </h1>
+          {phase.notice ? (
+            <p className="login-reveal mt-2 text-sm leading-relaxed text-ink-muted" style={stagger(3)}>
+              {phase.notice}
+            </p>
+          ) : null}
+
+          <div className={`login-reveal mt-8 ${error ? "login-shake" : ""}`} style={stagger(4)}>
+            <form className="space-y-5" onSubmit={submitCode}>
+              <CodeInput value={code} onChange={setCode} disabled={busy} invalid={!!error} />
+              {error ? <AuthError>{error}</AuthError> : null}
+              <AuthSubmit busy={busy} busyLabel="Verifying…" disabled={code.length !== CODE_LENGTH}>
+                Verify and sign in
+              </AuthSubmit>
+              <Button className="h-10 w-full rounded-xl" variant="ghost" disabled={busy || cooldown > 0} onClick={resend}>
+                {cooldown > 0 ? `Send a new code in ${cooldown}s` : "Send a new code"}
+              </Button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </AuthShell>
+  );
+}
+
+/** "1 Password — 2 Verify": where the person is in setting up the account. */
+function Steps({ current }: { current: 1 | 2 }) {
+  const items = ["Password", "Verify"];
+  return (
+    <ol className="login-reveal mb-6 flex items-center gap-3" style={stagger(0)} aria-label="Account setup progress">
+      {items.map((label, i) => {
+        const n = i + 1;
+        const done = n < current;
+        const active = n === current;
+        return (
+          <li key={label} className="flex flex-1 items-center gap-3 last:flex-none" aria-current={active ? "step" : undefined}>
+            <span
+              className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors duration-300 ${
+                done ? "border-accent bg-accent text-accent-ink" : active ? "border-accent bg-accent/15 text-accent" : "border-line text-ink-faint"
+              }`}
+            >
+              {done ? <Check className="size-3.5" /> : n}
+            </span>
+            <span className={`text-xs font-medium ${active || done ? "text-ink" : "text-ink-faint"}`}>{label}</span>
+            {n < items.length ? (
+              <span className="h-px flex-1 overflow-hidden rounded bg-line" aria-hidden>
+                <span className={`block h-full origin-left bg-accent transition-transform duration-500 ${done ? "scale-x-100" : "scale-x-0"}`} />
               </span>
-              <h1 className="mt-3 text-lg font-semibold text-ink">Verify your email</h1>
-              {phase.notice ? <p className="mt-1 text-sm text-ink-muted">{phase.notice}</p> : null}
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-ink-muted">6-digit code</span>
-              <input
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="\d{6}"
-                maxLength={6}
-                required
-                value={code}
-                disabled={busy}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                className={`${INPUT_CLASS} h-12 text-center font-mono text-xl tracking-[0.5em]`}
-              />
-            </label>
-            {error ? (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
             ) : null}
-            <Button type="submit" variant="primary" className="h-10 w-full" disabled={busy || code.length !== 6}>
-              {busy ? "Verifying…" : "Verify and sign in"} <ArrowRight className="size-4" />
-            </Button>
-            <Button className="h-9 w-full" variant="ghost" disabled={busy || cooldown > 0} onClick={resend}>
-              {cooldown > 0 ? `Send a new code in ${cooldown}s` : "Send a new code"}
-            </Button>
-          </form>
-        ) : null}
-      </Card>
-    </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Six digit boxes over one real input, so typing, pasting, autofill (one-time-code) and screen readers all behave as
+ * they would for a plain field. The boxes only mirror its value.
+ */
+function CodeInput({ value, onChange, disabled, invalid }: { value: string; onChange: (code: string) => void; disabled: boolean; invalid: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+
+  return (
+    <label className="login-field block">
+      <span className="login-field-label mb-2 flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+        <KeyRound className="size-3.5" /> {CODE_LENGTH}-digit code
+      </span>
+      <span className="relative block">
+        <span className="grid grid-cols-6 gap-2 sm:gap-2.5" aria-hidden>
+          {Array.from({ length: CODE_LENGTH }, (_, i) => {
+            const char = value[i];
+            const active = focused && !disabled && i === Math.min(value.length, CODE_LENGTH - 1);
+            return (
+              <span
+                key={i}
+                className={`flex h-14 items-center justify-center rounded-xl border bg-canvas/60 font-mono text-2xl font-semibold text-ink transition duration-200 ${
+                  invalid ? "border-danger/60" : active ? "border-accent ring-2 ring-accent/25" : char ? "border-line-strong" : "border-line"
+                } ${char ? "scale-100" : "scale-[0.98]"} ${disabled ? "opacity-50" : ""}`}
+              >
+                {char ?? (active ? <span className="h-6 w-px animate-pulse bg-accent" /> : null)}
+              </span>
+            );
+          })}
+        </span>
+        <input
+          ref={ref}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d{6}"
+          maxLength={CODE_LENGTH}
+          required
+          value={value}
+          disabled={disabled}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))}
+          aria-label={`${CODE_LENGTH}-digit code`}
+          className="absolute inset-0 size-full cursor-text opacity-0"
+        />
+      </span>
+    </label>
   );
 }

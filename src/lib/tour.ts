@@ -26,7 +26,24 @@ export interface TourStep {
 const CALLING = "/calling";
 const LEAD = "/lead-generation";
 
-export function tourSteps(role: UserRole, name: string): TourStep[] {
+// The owner files no reports, so the steps about the two report sheets are left out of its tour.
+const REPORT_STEPS = new Set(["nav-calling", "report-date", "calling-numbers", "my-reports", "nav-lead", "lead-numbers"]);
+
+export function tourSteps(role: UserRole, name: string, owner = false): TourStep[] {
+  const steps = allSteps(role, name);
+  if (!owner) return steps;
+  return steps
+    .filter((step) => !REPORT_STEPS.has(step.id))
+    .map((step) =>
+      step.id === "welcome"
+        ? { ...step, body: "A quick tour of what you can do here: see your whole team's numbers and manage who has access. You can skip it at any time, and you can replay it from Settings." }
+        : step.id === "done"
+          ? { ...step, body: "That's everything. Check the Dashboard to see how the team is doing, and use Users to bring in new people." }
+          : step,
+    );
+}
+
+function allSteps(role: UserRole, name: string): TourStep[] {
   const first = name.trim().split(/\s+/)[0] || "there";
   const admin = role === "admin";
 

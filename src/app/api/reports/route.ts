@@ -22,7 +22,8 @@ export const GET = route(async (request) => {
 
 /** Anyone signed in (employee or admin) files their own daily report, calling or lead generation. One per kind and day; a second one is a 409. */
 export const POST = route(async (request) => {
-  const { userId: employeeId, name } = await requireSession();
+  const { userId: employeeId, name, owner } = await requireSession();
+  if (owner) throw new ApiError(403, "The owner account doesn't file reports.");
   const body = await readJson(request, createReportBody);
   if (body.employeeId && body.employeeId !== employeeId) {
     throw new ApiError(403, "You can only submit reports for yourself.");

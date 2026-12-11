@@ -68,6 +68,9 @@ There is **no sign-up**. Everyone signs in with email + password, and accounts o
 
 Admins can also edit, disable/enable, resend the invitation (for an active user this works as a password reset) and delete users. The server refuses to let an admin delete, disable or demote themselves, or remove the last active admin. Disabling, demoting or a password change signs that person out everywhere immediately.
 
+### The owner
+One more account sits above the admins: the **owner**, for whoever runs the deployment. It is defined only by `OWNER_EMAIL` / `OWNER_PASSWORD` (and optional `OWNER_NAME`) in the server environment and is never stored in the database. So it isn't listed on the Users page, no admin can edit, disable, delete or re-invite it, and its email can't be given to anyone else. It signs in on the normal sign-in page and is an ordinary admin once in (Dashboard, All Reports, Users), except that it doesn't file reports. It also counts as the workspace's last-resort admin, so the "last active admin" guard never blocks removing a regular admin. To change its password, change `OWNER_PASSWORD` and redeploy; that signs it out everywhere. Reports it edits show its `OWNER_NAME` as the editor, so pick a name you're happy for admins to see.
+
 ### Settings, themes and branding
 Every signed-in person has a **Settings** page (sidebar footer, or the cog on mobile) with their own dark/light theme, colours (buttons, button text, cards, borders, text, headings), and background: the default, a solid colour, or an image they upload. It is saved per account in MongoDB, so it follows them between devices, and nobody can see or change anyone else's. Uploaded images (JPEG/PNG/WebP, shrunk in the browser, max 6 per person and 2 MB each) live in the `user_backgrounds` collection, are only served to their owner, and are deleted with the account.
 
@@ -80,11 +83,11 @@ Put your branding in `public/assets/`:
 The first time someone signs in, a guided tour dims the page, highlights each field on the Calling and Lead Generation reports and explains what it's for (admins also get the Dashboard, All Reports and Users). Finishing or skipping it is remembered per account, so it only starts by itself once; anyone can replay it from **Settings -> Take the tour**. Steps live in `src/lib/tour.ts`; a step points at any element with a matching `data-tour="..."` attribute.
 
 ### Setup
-1. Copy `.env.example` to `.env.local` and fill it in (Mongo URI, `SESSION_SECRET`, Gmail `EMAIL_USER`/`EMAIL_PASS`, first admin's `ADMIN_EMAIL`/`ADMIN_PASSWORD`). For local work without Gmail, set `MAIL_MODE=console` to print emails (links and codes) to the server log.
-2. `npm run dev` and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The first time they're used, with no admin in the database yet, the admin account is created for you (collections, validators and indexes too). After that the env values are ignored: the password lives in the database.
-3. Invite everyone else from **Users**.
+1. Copy `.env.example` to `.env.local` and fill it in (Mongo URI, `SESSION_SECRET`, Gmail `EMAIL_USER`/`EMAIL_PASS`, owner's `OWNER_EMAIL`/`OWNER_PASSWORD`). For local work without Gmail, set `MAIL_MODE=console` to print emails (links and codes) to the server log.
+2. `npm run dev` and sign in with `OWNER_EMAIL` / `OWNER_PASSWORD` (the collections, validators and indexes are created on first use).
+3. Invite everyone else, other admins included, from **Users**.
 
-Optional: `npm run db:setup` creates the collections and indexes up front (safe to repeat), and `npm run db:seed` creates the first admin without signing in (`-- --demo` adds a demo team and generated reports; demo emails end in `@demo.invalid`).
+Optional: `npm run db:setup` creates the collections and indexes up front (safe to repeat), and `npm run db:seed -- --demo` adds a demo team and generated reports (demo emails end in `@demo.invalid`).
 
 | Endpoint | Who | What |
 | --- | --- | --- |

@@ -11,6 +11,12 @@ export const COLLECTIONS = {
   userBackgrounds: "user_backgrounds",
 } as const;
 
+/**
+ * Id of the owner account. It exists only in the server environment (`OWNER_EMAIL` / `OWNER_PASSWORD`), never as a
+ * document in the users collection, so no screen can list, edit or delete it. Real ids are UUIDs, so none can clash.
+ */
+export const OWNER_ID = "owner";
+
 /** Stored shape of a person who can sign in. Credential fields never leave the server. */
 export interface UserDoc {
   /** Also the `employeeId` on this person's reports. */
@@ -140,7 +146,7 @@ export function toAccount(doc: UserDoc): UserAccount {
 }
 
 export function toSession(doc: UserDoc): Session {
-  return { userId: doc._id, name: doc.name, email: doc.email, role: doc.role };
+  return { userId: doc._id, name: doc.name, email: doc.email, role: doc.role, ...(doc._id === OWNER_ID ? { owner: true as const } : {}) };
 }
 
 export function toReport(doc: ReportDoc): Report {

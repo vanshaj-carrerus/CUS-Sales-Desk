@@ -2,7 +2,7 @@ import { startSession } from "@/server/auth";
 import { json, readJson, route } from "@/server/http";
 import { assertNotLocked, clearFailures, recordFailure } from "@/server/rateLimit";
 import { toSession } from "@/server/models";
-import { bootstrapAdminIfNeeded, verifyLogin } from "@/server/users";
+import { verifyLogin } from "@/server/users";
 import { loginBody } from "@/server/validation";
 import { ApiError } from "@/server/http";
 
@@ -15,7 +15,6 @@ export const POST = route(async (request) => {
   await assertNotLocked(key);
 
   try {
-    await bootstrapAdminIfNeeded(body.email, body.password);
     const user = await verifyLogin(body.email, body.password);
     await clearFailures(key);
     await startSession(user);

@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { EMPLOYEE_COLORS, initialsFor } from "@/lib/employees";
 import type { ReportKind, Session, UserRole, UserStatus } from "@/types/sales";
-import { generateOtp, hashOtp, hashPassword, hashesEqual, randomToken, safeEqual, sha256, verifyPassword } from "./crypto";
+import { generateOtp, hashOtp, hashPassword, hashesEqual, randomToken, sha256, verifyPassword } from "./crypto";
 import { reportsCollection, usersCollection } from "./db";
 import { deleteAllForUser } from "./settings";
 import { requireEnv } from "./env";
 import { ApiError, isDuplicateKey } from "./http";
-import { BLANK_USER, toAccount, toEmployee, type UserDoc } from "./models";
+import { toAccount, toEmployee, type UserDoc } from "./models";
+import { isOwnerEmail, matchOwnerLogin, ownerConfigured } from "./owner";
 
 export const INVITE_DAYS = 7;
 export const OTP_MINUTES = 10;
@@ -43,8 +44,10 @@ export async function listEmployeesFor(session: Session) {
   return me ? [toEmployee(me)] : [];
 }
 
+/** Admins who could still sign in without this one. The owner always counts: it can't be disabled or deleted. */
 async function countOtherActiveAdmins(excludeId: string): Promise<number> {
-  return (await usersCollection()).countDocuments({ role: "admin", status: "active", _id: { $ne: excludeId } });
+  const others = await (await usersCollection()).countDocuments({ role: "admin", status: "active", _id: { $ne: excludeId } });
+  return others + (ownerConfigured() ? 1 : 0);
 }
 
 // --------------------------------------------------------------------------
@@ -75,6 +78,8 @@ export async function createUser(input: {
   focus: ReportKind | null;
   invitedBy: string;
 }): Promise<{ user: UserDoc; inviteToken: string }> {
+  // The owner's address belongs to the owner alone (same message as any taken address, so it isn't revealed).
+  if (isOwnerEmail(input.email)) throw new ApiError(409, DUPLICATE_EMAIL);
   const users = await usersCollection();
   const now = new Date();
   const invite = inviteFields();
@@ -165,6 +170,7 @@ export async function updateUser(actor: Session, id: string, patch: UserPatch): 
 
   let inviteToken: string | null = null;
   if (patch.email !== undefined && normalizeEmail(patch.email) !== target.email) {
+    if (isOwnerEmail(patch.email)) throw new ApiError(409, DUPLICATE_EMAIL);
     if (target.status !== "invited") {
       throw new ApiError(400, "An email address can only be changed before the person accepts their invitation.");
     }
@@ -327,48 +333,6 @@ export async function confirmCode(token: string, code: string): Promise<UserDoc>
 }
 
 // --------------------------------------------------------------------------
-// First admin
-// --------------------------------------------------------------------------
-
-/**
- * Nobody exists yet to invite the very first admin, so ADMIN_EMAIL + ADMIN_PASSWORD from the environment
- * create that one account the first time they are used to sign in. It only ever happens while the
- * workspace has no admin at all; after that the environment values are ignored.
- */
-export async function bootstrapAdminIfNeeded(email: string, password: string): Promise<void> {
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  if (!adminEmail || !adminPassword || adminPassword.length < 8) return;
-  if (normalizeEmail(email) !== adminEmail || !safeEqual(password, adminPassword)) return;
-
-  const users = await usersCollection(); // opening the database also applies the schema (unique email index)
-  if ((await users.countDocuments({ role: "admin" }, { limit: 1 })) > 0) return;
-
-  const name = process.env.ADMIN_NAME?.trim() || "Admin";
-  const now = new Date();
-  try {
-    await users.insertOne({
-      ...BLANK_USER,
-      _id: randomUUID(),
-      email: adminEmail,
-      name,
-      initials: initialsFor(name),
-      color: EMPLOYEE_COLORS[0],
-      role: "admin",
-      focus: null,
-      status: "active",
-      passwordHash: await hashPassword(adminPassword),
-      emailVerifiedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    });
-  } catch (err) {
-    // A concurrent first sign-in already created it.
-    if (!isDuplicateKey(err)) throw err;
-  }
-}
-
-// --------------------------------------------------------------------------
 // Sign-in and password
 // --------------------------------------------------------------------------
 
@@ -378,6 +342,9 @@ let decoyHash: Promise<string> | undefined;
 const BAD_LOGIN = "Incorrect email or password.";
 
 export async function verifyLogin(email: string, password: string): Promise<UserDoc> {
+  const owner = matchOwnerLogin(email, password);
+  if (owner) return owner;
+
   const users = await usersCollection();
   const user = await users.findOne({ email: normalizeEmail(email) });
   if (!user || !user.passwordHash) {

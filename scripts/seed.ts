@@ -3,25 +3,20 @@ import { hashPassword } from "@/server/crypto";
 import { closeDb, getDb, reportsCollection, usersCollection } from "@/server/db";
 import { BLANK_USER, type ReportDoc, type UserDoc } from "@/server/models";
 import { setupDatabase } from "@/server/schema";
-import { randomUUID } from "node:crypto";
 
 /**
- * Creates the first admin, which is the one account that can't be invited because nobody exists yet to invite them.
- * After that, sign in and add everyone else from the Users page.
+ * Optional demo data. There is no first admin to create: the owner (OWNER_EMAIL / OWNER_PASSWORD) lives in the
+ * environment, signs in without any database setup and invites everyone else from the Users page.
  *
- *   npm run db:seed            first admin only (what you want in production)
+ *   npm run db:seed            creates the collections and indexes (same as db:setup)
  *   npm run db:seed -- --demo  also adds the demo team and ~60 weekdays of generated demo reports
  *
- * Needs ADMIN_EMAIL and ADMIN_PASSWORD in .env.local (and DEMO_PASSWORD for --demo). Re-running is safe:
- * existing accounts and reports are left alone, so passwords are never overwritten.
+ * --demo needs DEMO_PASSWORD in .env.local. Re-running is safe: existing accounts and reports are left alone,
+ * so passwords are never overwritten.
  */
 
 async function main() {
   const withDemo = process.argv.includes("--demo");
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  if (!adminEmail || !/^[^\s@]+@[^\s@]+$/.test(adminEmail)) throw new Error("Set ADMIN_EMAIL in .env.local to the first admin's email address.");
-  if (!adminPassword || adminPassword.length < 8) throw new Error("Set ADMIN_PASSWORD (at least 8 characters) in .env.local.");
   const demoPassword = process.env.DEMO_PASSWORD;
   if (withDemo && (!demoPassword || demoPassword.length < 8)) throw new Error("--demo needs DEMO_PASSWORD (at least 8 characters) in .env.local.");
 
@@ -29,25 +24,6 @@ async function main() {
   await setupDatabase(db);
   const users = await usersCollection();
   const now = new Date();
-
-  const adminName = process.env.ADMIN_NAME?.trim() || "Admin";
-  const admin: UserDoc = {
-    ...BLANK_USER,
-    _id: randomUUID(),
-    email: adminEmail,
-    name: adminName,
-    initials: adminName.slice(0, 2).toUpperCase(),
-    color: "#6366f1",
-    role: "admin",
-    focus: null,
-    status: "active",
-    passwordHash: await hashPassword(adminPassword),
-    emailVerifiedAt: now,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const adminResult = await users.updateOne({ email: adminEmail }, { $setOnInsert: admin }, { upsert: true });
-  console.log(adminResult.upsertedCount ? `Admin created: ${adminEmail}` : `Admin ${adminEmail} already exists (password left unchanged).`);
 
   if (!withDemo) return;
 

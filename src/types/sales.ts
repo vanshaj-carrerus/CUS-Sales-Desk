@@ -15,6 +15,8 @@ export interface Session {
   name: string;
   email: string;
   role: UserRole;
+  /** The hidden owner account (see `server/owner.ts`). It is an admin, but isn't a person who files reports. */
+  owner?: true;
 }
 
 /** An account as the admin's user-management screen sees it (never includes credentials). */

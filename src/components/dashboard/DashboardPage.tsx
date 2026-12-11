@@ -79,7 +79,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description={`${formatShort(view.period.from)} – ${formatMedium(view.period.to)} · ${KIND_META[kind].label.toLowerCase()} performance`}
+        description={`${formatShort(view.period.from)} – ${formatMedium(view.period.to)}`}
         actions={
           <div className="flex flex-wrap items-end gap-3">
             <SegmentedControl

@@ -22,10 +22,16 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   ],
 };
 
-export const homeFor = (session: Session): string => NAV_BY_ROLE[session.role][0].href;
+/** The owner is an admin who doesn't file reports, so it gets the admin pages without the two report sheets. */
+const REPORT_PAGES = new Set(["/calling", "/lead-generation"]);
+
+export const navFor = (session: Session): readonly NavItem[] =>
+  session.owner ? NAV_BY_ROLE.admin.filter((item) => !REPORT_PAGES.has(item.href)) : NAV_BY_ROLE[session.role];
+
+export const homeFor = (session: Session): string => navFor(session)[0].href;
 
 /** Pages every signed-in person has, outside the role-specific navigation. */
 const SHARED_PAGES = ["/settings"];
 
 export const canAccess = (session: Session, pathname: string): boolean =>
-  SHARED_PAGES.includes(pathname) || NAV_BY_ROLE[session.role].some((item) => item.href === pathname);
+  SHARED_PAGES.includes(pathname) || navFor(session).some((item) => item.href === pathname);

@@ -7,7 +7,7 @@ import { LogOut, Settings } from "lucide-react";
 import { Avatar, cn } from "@/components/ui/primitives";
 import { useReports } from "@/hooks/useReports";
 import { useSession } from "@/hooks/useSession";
-import { NAV_BY_ROLE, canAccess, homeFor, type NavItem } from "@/lib/access";
+import { canAccess, homeFor, navFor, type NavItem } from "@/lib/access";
 import { initialsFor } from "@/lib/employees";
 import { TourProvider } from "@/components/tour/TourProvider";
 import { ThemeToggle } from "./ThemeToggle";
@@ -135,10 +135,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <div className="min-h-screen" aria-busy />;
   }
 
-  const nav = NAV_BY_ROLE[session.role];
+  const nav = navFor(session);
   const employee = getEmployee(session.userId);
   const displayName = session.name;
-  const subtitle = session.role === "admin" ? "Admin" : "Employee";
+  const subtitle = session.owner ? "Owner" : session.role === "admin" ? "Admin" : "Employee";
 
   const handleSignOut = () => {
     void signOut().then(() => router.replace("/"));

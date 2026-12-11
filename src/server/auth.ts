@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import type { Session } from "@/types/sales";
 import { signToken, verifyToken } from "./crypto";
 import { ApiError } from "./http";
-import { toSession, type UserDoc } from "./models";
+import { OWNER_ID, toSession, type UserDoc } from "./models";
+import { ownerDoc } from "./owner";
 import { getUserById } from "./users";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, sessionSecret, type TokenPayload } from "./sessionToken";
 
@@ -37,6 +38,12 @@ export async function getSession(): Promise<Session | null> {
   if (!token) return null;
   const payload = verifyToken(token, sessionSecret());
   if (!isPayload(payload) || payload.exp * 1000 < Date.now()) return null;
+
+  // The owner isn't in the database: it is checked against the environment (and a password change there ends the session).
+  if (payload.sub === OWNER_ID) {
+    const owner = ownerDoc();
+    return owner && owner.sessionVersion === payload.ver && payload.role === "admin" ? toSession(owner) : null;
+  }
 
   const user = await getUserById(payload.sub);
   if (!user || user.status !== "active" || user.sessionVersion !== payload.ver || user.role !== payload.role) return null;
