@@ -482,3 +482,81 @@ input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
 ::selection { background: rgb(129 140 248 / 0.35); }
+
+/* ---------- App loader ----------
+   Shown while we find out who is signed in, so neither the sign-in form nor an empty app frame flashes first.
+   It fades in after a short delay: if the answer comes back quickly, nothing flickers at all. */
+@keyframes app-loader-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes app-loader-spin { to { transform: rotate(360deg); } }
+@keyframes app-loader-spin-reverse { to { transform: rotate(-360deg); } }
+@keyframes app-loader-breathe { 0%, 100% { transform: scale(0.92); opacity: 0.45; } 50% { transform: scale(1.1); opacity: 0.9; } }
+@keyframes app-loader-bar { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
+@keyframes app-loader-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.app-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(60rem 36rem at 50% 38%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    var(--canvas);
+  opacity: 0;
+  animation: app-loader-in 320ms ease-out 140ms forwards;
+}
+.app-loader-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(closest-side at 50% 42%, #000, transparent 80%);
+  opacity: 0.5;
+}
+.app-loader-stage { position: relative; display: flex; flex-direction: column; align-items: center; padding: 1.5rem; text-align: center; }
+.app-loader-mark { position: relative; display: grid; place-items: center; width: 8.5rem; height: 8.5rem; }
+.app-loader-mark > * { position: absolute; border-radius: 9999px; }
+.app-loader-halo { inset: 1.25rem; background: var(--accent); filter: blur(26px); animation: app-loader-breathe 2.6s ease-in-out infinite; }
+.app-loader-arc {
+  inset: 0;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  animation: app-loader-spin 1.15s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+.app-loader-orbit { inset: 0.8rem; border: 1px dashed var(--line-strong); animation: app-loader-spin-reverse 12s linear infinite; }
+.app-loader-orbit::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--info);
+  box-shadow: 0 0 12px 2px var(--info);
+}
+.app-loader-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 1.25rem !important;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.45), 0 1px 0 rgb(255 255 255 / 0.06) inset;
+}
+.app-loader-title { margin-top: 1.75rem; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); animation: app-loader-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 320ms backwards; }
+.app-loader-caption { margin-top: 0.3rem; font-size: 0.8rem; color: var(--ink-muted); animation: app-loader-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 440ms backwards; }
+.app-loader-bar { position: relative; margin-top: 1.4rem; width: 9rem; height: 3px; overflow: hidden; border-radius: 9999px; background: var(--line); animation: app-loader-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 560ms backwards; }
+.app-loader-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--accent), var(--info)); animation: app-loader-bar 1.35s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loader { animation: none; opacity: 1; }
+  .app-loader-halo, .app-loader-arc, .app-loader-orbit, .app-loader-title, .app-loader-caption, .app-loader-bar, .app-loader-bar::after { animation: none; }
+  .app-loader-bar::after { width: 100%; opacity: 0.5; }
+}

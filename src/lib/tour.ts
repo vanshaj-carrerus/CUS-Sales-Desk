@@ -1,4 +1,4 @@
-import { BarChart3, Building2, CalendarDays, ClipboardList, ListChecks, PartyPopper, PhoneCall, Settings, Sparkles, Table2, UserSearch, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, CalendarDays, ClipboardList, FileSpreadsheet, ListChecks, PartyPopper, PhoneCall, Settings, Sparkles, Table2, UserSearch, Users, type LucideIcon } from "lucide-react";
 import type { UserRole } from "@/types/sales";
 
 /**
@@ -72,7 +72,16 @@ function allSteps(role: UserRole, name: string): TourStep[] {
       icon: BarChart3,
             target: "nav-dashboard",
             title: "Dashboard",
-            body: "Your floors' numbers at a glance: totals, trends over time, how each person compares, and who still hasn't submitted today. If you are on more than one floor, pick which one to look at.",
+            body: "Your floors' numbers at a glance: totals, trends over time, how each person compares, and who still hasn't submitted today.",
+          },
+          {
+            // Only exists for someone with more than one floor; for everyone else the step is skipped.
+            id: "floor-filter",
+            icon: Building2,
+            path: "/dashboard",
+            target: "floor-filter",
+            title: "Switch floors",
+            body: "You are on more than one floor, so you can look at one floor at a time here. Leave it on all floors to compare them: the By floor card lists each floor's totals, and clicking a floor filters the whole dashboard to it. The same Floor filter is on the reports page, where each person's floor is shown under their name.",
           },
           {
             id: "nav-reports",
@@ -89,9 +98,19 @@ function allSteps(role: UserRole, name: string): TourStep[] {
             target: "nav-users",
             title: admin ? "Users" : "Team",
             body: admin
-              ? "Invite admins, team leaders and employees by email and put them on a floor. They choose a password and confirm a code before they can sign in. You can also edit, disable or delete accounts here."
-              : "Invite employees onto your floors by email. They choose a password and confirm a code before they can sign in. You can also edit, disable or delete their accounts here.",
+              ? "Invite admins, team leaders and employees by email. Everyone needs at least one floor (you can pick several), and an admin can be given all floors. They choose a password and confirm a code before they can sign in. You can also edit, move floors, disable or delete accounts here."
+              : "Invite employees onto your floors by email. Everyone needs at least one of your floors (you can pick several). They choose a password and confirm a code before they can sign in. You can also edit, move floors, disable or delete their accounts here.",
           },
+          ...(!admin
+            ? ([
+                {
+                  id: "my-floors",
+                  icon: Building2,
+                  title: "Your floors",
+                  body: "A floor is one of the company's offices (a state). As a team leader you see, and manage, only the employees and team leaders on the floors you are assigned to, and the dashboard and reports only count them. An admin assigns and changes your floors.",
+                },
+              ] satisfies TourStep[])
+            : []),
           ...(admin
             ? ([
                 {
@@ -99,7 +118,14 @@ function allSteps(role: UserRole, name: string): TourStep[] {
                   icon: Building2,
                   target: "nav-floors",
                   title: "Floors",
-                  body: "Floors are your offices (states). Add, rename or delete them here; everyone belongs to at least one, and admins and team leaders only see the floors they are on.",
+                  body: "Floors are your offices (states). Add or rename them here, and delete one once nobody is on it. Everyone belongs to at least one floor, and admins and team leaders only see the floors they are on, unless an admin has all floors. A floor you add is put on you automatically.",
+                },
+                {
+                  id: "nav-data",
+                  icon: FileSpreadsheet,
+                  target: "nav-data",
+                  title: "Data",
+                  body: "Export your floors, people and reports as an Excel workbook (it only holds what you can see on your floors), or import a workbook exported from here: nothing changes until you confirm. Admins with all floors can also schedule an emailed copy to the admins.",
                 },
               ] satisfies TourStep[])
             : []),

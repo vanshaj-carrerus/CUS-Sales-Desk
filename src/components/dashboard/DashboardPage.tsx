@@ -104,17 +104,18 @@ export function DashboardPage() {
             />
             <SegmentedControl label="Date range" value={days} options={RANGE_OPTIONS} onChange={setDays} />
             {floor.show ? (
-              <Select
-                label="Floor"
-                hideLabel
-                className="sm:w-44"
-                value={floor.floorId}
-                onChange={(e) => {
-                  floor.setFloorId(e.target.value);
-                  setEmployeeId("all");
-                }}
-                options={floor.options}
-              />
+              <div data-tour="floor-filter" className="sm:w-44">
+                <Select
+                  label="Floor"
+                  hideLabel
+                  value={floor.floorId}
+                  onChange={(e) => {
+                    floor.setFloorId(e.target.value);
+                    setEmployeeId("all");
+                  }}
+                  options={floor.options}
+                />
+              </div>
             ) : null}
             <Select
               label="Sales person"

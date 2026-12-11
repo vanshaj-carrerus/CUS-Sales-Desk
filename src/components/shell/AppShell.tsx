@@ -11,6 +11,7 @@ import { canAccess, homeFor, navFor, type NavItem } from "@/lib/access";
 import { initialsFor } from "@/lib/employees";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { TourProvider } from "@/components/tour/TourProvider";
+import { AppLoader } from "./AppLoader";
 import { ThemeToggle } from "./ThemeToggle";
 import Image from "next/image";
 
@@ -139,7 +140,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [session, pathname, router]);
 
   if (!session || !allowed) {
-    return <div className="min-h-screen" aria-busy />;
+    // Not known yet, on the way to the sign-in page, or on the way to a page this role may open: never an empty frame.
+    return <AppLoader label={session === undefined ? "Checking your session…" : session === null ? "Taking you to sign in…" : "Opening your workspace…"} />;
   }
 
   const nav = navFor(session);

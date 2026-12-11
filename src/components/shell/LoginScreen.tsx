@@ -6,6 +6,7 @@ import { Lock, Mail, Sparkles } from "lucide-react";
 import { stagger } from "@/components/ui/primitives";
 import { useSession } from "@/hooks/useSession";
 import { homeFor } from "@/lib/access";
+import { AppLoader } from "./AppLoader";
 import { AuthBadge, AuthError, AuthField, AuthShell, AuthSubmit } from "./AuthShell";
 
 export function LoginScreen() {
@@ -25,6 +26,10 @@ export function LoginScreen() {
     setLastSession(session);
     if (session === null && lastSession) setFormKey((k) => k + 1);
   }
+
+  // Until the server has said who is signed in (undefined), and while a signed-in person is sent on to their home screen,
+  // the form must not show: it would flash up and then vanish. Only a confirmed "nobody" gets the sign-in page.
+  if (session !== null) return <AppLoader label={session ? "Opening your workspace…" : "Checking your session…"} />;
 
   return (
     <AuthShell>
