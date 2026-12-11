@@ -5,6 +5,7 @@ export interface MailInput {
   subject: string;
   text: string;
   html?: string;
+  attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 }
 
 /** Why a send failed, with a message that is safe to log and never contains credentials. */
@@ -83,7 +84,8 @@ export async function sendMail(input: MailInput): Promise<{ mode: "gmail" | "con
     if (process.env.NODE_ENV === "production") {
       throw new MailError("config", "Email is not configured; set EMAIL_USER and EMAIL_PASS (refusing to send in production without them).");
     }
-    console.log(`\n[mail:dev] To: ${input.to}\n[mail:dev] Subject: ${input.subject}\n${input.text}\n`);
+    const files = input.attachments?.map((a) => `${a.filename} (${Math.ceil(a.content.length / 1024)} KB)`).join(", ");
+    console.log(`\n[mail:dev] To: ${input.to}\n[mail:dev] Subject: ${input.subject}${files ? `\n[mail:dev] Attached: ${files}` : ""}\n${input.text}\n`);
     return { mode: "console" };
   }
   const message = { from: `${BRAND} <${c.user}>`, ...input };
@@ -137,6 +139,25 @@ export function inviteEmail(p: { name: string; inviter: string; url: string; day
 <p style="margin:20px 0 8px;line-height:1.5;font-size:13px;color:#555555;">This link is valid for ${p.days} days. After you choose a password we&#39;ll email a 6-digit code to verify this address.</p>
 <p style="margin:0;line-height:1.5;font-size:12px;color:#777777;word-break:break-all;">If the button does not work, copy this link:<br>${escapeHtml(p.url)}</p>`,
     "If you were not expecting this invitation, ignore this email.",
+  );
+  return { subject, text, html };
+}
+
+export function exportEmail(p: { name: string; filename: string; summary: string[]; covers: string; floorsNote: string | null }): MailBody {
+  const subject = `${BRAND} data export: ${p.covers}`;
+  const text =
+    `Hello ${p.name || "there"},\n\nHere is your ${BRAND} data export (${p.covers}). It is attached as ${p.filename}.\n\n` +
+    `${p.summary.join("\n")}\n\n${p.floorsNote ? `${p.floorsNote}\n\n` : ""}` +
+    `You can import this file back from the Data page, where you can also change when these emails arrive.`;
+  const rows = p.summary.map((line) => `<li style="margin:0 0 4px;">${escapeHtml(line)}</li>`).join("");
+  const html = layout(
+    "Your data export",
+    `<p style="margin:0 0 15px;line-height:1.5;">Hello ${escapeHtml(p.name || "there")},</p>
+<p style="margin:0 0 15px;line-height:1.5;">Your ${BRAND} data export (${escapeHtml(p.covers)}) is attached as <strong>${escapeHtml(p.filename)}</strong>.</p>
+<ul style="margin:0 0 15px;padding:0;list-style:none;line-height:1.5;color:#555555;">${rows}</ul>
+${p.floorsNote ? `<p style="margin:0 0 15px;line-height:1.5;font-size:13px;color:#555555;">${escapeHtml(p.floorsNote)}</p>` : ""}
+<p style="margin:0;line-height:1.5;font-size:13px;color:#555555;">Open the Data page in ${BRAND} to import this file again or to change when these emails arrive.</p>`,
+    "This is an automated message. Please do not reply directly to this email.",
   );
   return { subject, text, html };
 }

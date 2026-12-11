@@ -16,6 +16,10 @@ function employee(name: string, focus: ReportKind, index: number): Employee {
     name,
     initials: initialsFor(name),
     color: EMPLOYEE_COLORS[index % EMPLOYEE_COLORS.length],
+    role: "employee",
+    // The seed script puts them on a demo floor.
+    allFloors: false,
+    floorIds: [],
     focus,
     active: true,
   };
@@ -139,6 +143,7 @@ function generateReports(): Report[] {
           closingToday: stochasticRound(rng, connected * 0.07),
           tomorrowProspects: Math.min(4, stochasticRound(rng, connected * 0.1 + rng())),
           collection: rng() < p.collectProb ? COLLECTIONS[Math.floor(rng() * COLLECTIONS.length)] : 0,
+          pendingPayments: 0,
         };
         reports.push({ ...base, id: `calling-${date}-${emp.id}`, kind: "calling", metrics });
       } else {

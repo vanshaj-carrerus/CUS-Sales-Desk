@@ -22,7 +22,7 @@ function ownerConfig(): OwnerConfig | null {
   const email = process.env.OWNER_EMAIL?.trim().toLowerCase();
   const password = process.env.OWNER_PASSWORD;
   if (!email || !password || password.length < 8) return null;
-  return { email, password, name: process.env.OWNER_NAME?.trim() || "Owner" };
+  return { email, password, name: process.env.OWNER_NAME?.trim() || "Admin" };
 }
 
 export const ownerConfigured = (): boolean => ownerConfig() !== null;
@@ -51,6 +51,9 @@ export function ownerDoc(): UserDoc | null {
     initials: initialsFor(owner.name),
     color: "#6366f1",
     role: "admin",
+    // The owner sees every floor, including ones added later.
+    allFloors: true,
+    floorIds: [],
     focus: null,
     status: "active",
     emailVerifiedAt: now,

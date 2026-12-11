@@ -1,11 +1,12 @@
 import { requireSession } from "@/server/auth";
 import { ApiError, json, readJson, readQuery, route } from "@/server/http";
-import { createReport, listReports } from "@/server/reports";
+import { createReport, listReports, reportOwnerFor } from "@/server/reports";
 import { createReportBody, listReportsQuery } from "@/server/validation";
 
 /**
  * GET ?from=&to=&employeeId=&kind=
- * Admins see everyone's reports. Employees only ever get their own, whatever they ask for.
+ * Admins with every floor see everyone's reports; other admins and team leaders those of the people on their
+ * floors; an employee only their own, whatever they ask for.
  */
 export const GET = route(async (request) => {
   const session = await requireSession();
@@ -17,16 +18,17 @@ export const GET = route(async (request) => {
     }
     query.employeeId = session.userId;
   }
-  return json({ reports: await listReports(query) });
+  return json({ reports: await listReports(session, query) });
 });
 
-/** Anyone signed in (employee or admin) files their own daily report, calling or lead generation. One per kind and day; a second one is a 409. */
+/**
+ * Files a daily report, calling or lead generation: your own, or (admins and team leaders) one for anyone on
+ * your floors via `employeeId`. One per person, kind and day; a second one is a 409.
+ */
 export const POST = route(async (request) => {
-  const { userId: employeeId, name, owner } = await requireSession();
-  if (owner) throw new ApiError(403, "The owner account doesn't file reports.");
+  const session = await requireSession();
+  if (session.owner) throw new ApiError(403, "This account doesn't file reports.");
   const body = await readJson(request, createReportBody);
-  if (body.employeeId && body.employeeId !== employeeId) {
-    throw new ApiError(403, "You can only submit reports for yourself.");
-  }
-  return json({ report: await createReport(employeeId, name, body) }, { status: 201 });
+  const owner = await reportOwnerFor(session, body.employeeId);
+  return json({ report: await createReport(owner.id, owner.name, body) }, { status: 201 });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Save } from "lucide-react";
+import { Save, Trash2 } from "lucide-react";
 import { MetricsEditor } from "@/components/entry/MetricsEditor";
 import { Drawer } from "@/components/ui/Drawer";
 import { Avatar, Button, DeletedBadge } from "@/components/ui/primitives";
@@ -34,9 +34,11 @@ export function EditReportDrawer({ reportId, onClose }: EditReportDrawerProps) {
 }
 
 function EditBody({ report, onDone }: { report: Report; onDone: () => void }) {
-  const { getEmployee, updateReport } = useReports();
+  const { getEmployee, updateReport, deleteReport } = useReports();
   const { notify } = useToast();
   const employee = getEmployee(report.employeeId);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // One draft per kind so the editor stays fully typed.
   const [calling, setCalling] = useState<CallingMetrics | null>(report.kind === "calling" ? report.metrics : null);
@@ -68,11 +70,23 @@ function EditBody({ report, onDone }: { report: Report; onDone: () => void }) {
     }
   };
 
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await deleteReport(report.id);
+      notify({ tone: "success", title: "Report deleted", description: `${employee?.name ?? "Employee"} · ${formatLong(report.date)}` });
+      onDone();
+    } catch (err) {
+      notify({ tone: "error", title: "Couldn't delete the report", description: err instanceof Error ? err.message : undefined });
+      setDeleting(false);
+    }
+  };
+
   return (
     <>
       <div className="flex items-center gap-3">
         {employee ? <Avatar rep={employee} size="lg" /> : null}
-        <div>
+        <div className="min-w-0">
           <p className="flex items-center gap-2 font-medium text-ink">
             {employee?.name}
             {employee?.deleted ? <DeletedBadge /> : null}
@@ -93,13 +107,36 @@ function EditBody({ report, onDone }: { report: Report; onDone: () => void }) {
         ) : null}
       </div>
 
-      <div className="mt-6 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onDone} disabled={saving}>
+      <div className="mt-6 flex justify-end gap-2 max-sm:[&>*]:flex-1">
+        <Button variant="ghost" onClick={onDone} disabled={saving || deleting}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={save} disabled={saving || invalid}>
+        <Button variant="primary" onClick={save} disabled={saving || deleting || invalid}>
           <Save className="size-4" /> {saving ? "Saving…" : "Save changes"}
         </Button>
+      </div>
+
+      <div className="mt-8 border-t border-line pt-5">
+        {confirmingDelete ? (
+          <div role="alert" className="space-y-3">
+            <p className="text-sm text-ink">
+              Delete this {KIND_META[report.kind].label.toLowerCase()} report for {formatLong(report.date)}? It can&apos;t be undone
+              {employee && !employee.deleted ? `, but ${employee.name} can file it again for that day` : ""}.
+            </p>
+            <div className="flex justify-end gap-2 max-sm:[&>*]:flex-1">
+              <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+                Keep it
+              </Button>
+              <Button variant="danger" className="border border-danger/40" onClick={remove} disabled={deleting}>
+                <Trash2 className="size-4" /> {deleting ? "Deleting…" : "Delete report"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="danger" className="border border-danger/40 max-sm:w-full" onClick={() => setConfirmingDelete(true)} disabled={saving}>
+            <Trash2 className="size-4" /> Delete report
+          </Button>
+        )}
       </div>
     </>
   );

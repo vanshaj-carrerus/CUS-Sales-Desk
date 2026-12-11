@@ -40,7 +40,7 @@ export function CardHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+    <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
       <div className="min-w-0">
         <h2 className="text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
         {description ? <p className="mt-0.5 text-sm text-ink-muted">{description}</p> : null}
@@ -60,12 +60,12 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+    <header className="mb-5 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{title}</h1>
         <p className="mt-1 text-sm text-ink-muted">{description}</p>
       </div>
-      {actions}
+      {actions ? <div className="min-w-0 max-w-full">{actions}</div> : null}
     </header>
   );
 }
@@ -127,7 +127,7 @@ export function IconButton({
         "inline-flex shrink-0 items-center justify-center rounded-lg transition active:scale-90 [&_svg]:shrink-0",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        "size-8 [&_svg]:size-5",
+        "size-9 sm:size-8 [&_svg]:size-5",
         BUTTON_VARIANTS[variant],
         className,
       )}
@@ -135,6 +135,13 @@ export function IconButton({
     />
   );
 }
+
+/**
+ * For a <td> in a table that becomes a stack of cards below `md`: shows the cell's `data-label` above its value.
+ * (From `md` up the table is a normal table and this does nothing.)
+ */
+export const STACK_LABEL =
+  "max-md:before:mb-0.5 max-md:before:block max-md:before:text-[11px] max-md:before:font-medium max-md:before:text-ink-faint max-md:before:content-[attr(data-label)]";
 
 /** Compact monospace field for hex colours. */
 export const HEX_INPUT_CLASS =
@@ -184,14 +191,20 @@ export function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
+  className,
 }: {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: string }>;
   onChange: (value: T) => void;
+  className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-lg border border-line bg-surface p-0.5">
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-surface p-0.5 scrollbar-none", className)}
+    >
       {options.map((o) => (
         <button
           key={o.value}
@@ -199,7 +212,7 @@ export function SegmentedControl<T extends string>({
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 rounded-md px-3 text-xs font-medium whitespace-nowrap transition",
+            "h-8 flex-1 rounded-md px-3 text-xs font-medium whitespace-nowrap transition sm:flex-none",
             value === o.value ? "bg-accent/20 text-ink" : "text-ink-muted hover:text-ink",
           )}
         >

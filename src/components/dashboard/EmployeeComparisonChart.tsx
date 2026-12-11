@@ -28,7 +28,9 @@ export function EmployeeComparisonChart({ kind, stats, selectedId }: Props) {
   return (
     <Card className="h-full">
       <CardHeader title="Employee comparison" description={config.description} />
-      <div className="h-80 px-3 pt-4 pb-4 sm:px-5" role="img" aria-label={`Bar chart: ${config.description}`}>
+      {/* On a phone the names would run into each other, so each person gets a minimum width and the chart scrolls sideways. */}
+      <div className="overflow-x-auto px-2 pt-4 pb-4 sm:px-5">
+        <div className="h-72 sm:h-80" style={{ minWidth: data.length * 88 }} role="img" aria-label={`Bar chart: ${config.description}`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -4 }} barGap={2}>
             <CartesianGrid stroke={colors.grid} vertical={false} />
@@ -57,6 +59,7 @@ export function EmployeeComparisonChart({ kind, stats, selectedId }: Props) {
             ))}
           </BarChart>
         </ResponsiveContainer>
+        </div>
       </div>
     </Card>
   );

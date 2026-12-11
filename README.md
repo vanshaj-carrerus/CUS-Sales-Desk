@@ -12,12 +12,13 @@ npm run lint
 
 ## Roles
 
-Pick a role on the sign-in screen (no password in this MVP; the session is kept in `localStorage`).
+Everyone signs in with the account an admin or team leader invited them with. What they get depends on their role and their **floors**: a floor is one of the company's offices (a state), and every person is on at least one.
 
 | Role | Routes | Can do |
 | --- | --- | --- |
-| Employee | `/calling`, `/lead-generation` | File their own daily report in each form; review their own daily / weekly / monthly totals |
-| Admin | `/dashboard`, `/reports` | See every employee's reports, edit daily entries, view daily / weekly / monthly totals, explore the graphs |
+| Employee | `/calling`, `/lead-generation` | File their own daily report in each form; review their own daily / weekly / monthly totals. Sees nobody else and can't manage users |
+| Team Leader | + `/dashboard`, `/reports`, `/users` | See the dashboard and reports of the employees and team leaders on their floors; file reports for themselves and for those people; invite, edit, disable and delete the **employees** on their floors |
+| Admin (manager) | + `/floors` | Everything a team leader can for their floors, plus: edit and delete any of those reports, manage admins and team leaders too, add / rename / delete floors. An admin can be given **All floors** (including ones added later); the owner always has it |
 
 Weekly (Mon–Sun) and monthly figures are always computed from the daily reports, never entered separately.
 
@@ -58,15 +59,33 @@ scripts/        db-setup.ts, seed.ts
 ```
 
 ### Who can do what
-Everyone, admins included, files their own daily calling and lead-generation reports. The only difference is that **admins** also see every user's reports and can add, edit, disable and delete users. An optional "usually files" label on each account only decides whose report the dashboard chases for today; it never restricts what someone can file.
+Everyone, admins and team leaders included, files their own daily calling and lead-generation reports. Admins and team leaders can also file for anyone they can see (the **Filing for** picker on the report pages). An optional "usually files" label on each account only decides whose report the dashboard chases for today; it never restricts what someone can file.
 
 There is **no sign-up**. Everyone signs in with email + password, and accounts only exist because an admin invited them.
 
-1. An admin opens **Users -> Invite user** (employee or admin). The account is created as *invited* and an email with a set-password link goes out (valid 7 days).
+1. An admin or team leader opens **Users -> Invite user** (choosing a role and floors). The account is created as *invited* and an email with a set-password link goes out (valid 7 days).
 2. The invitee opens the link, chooses a password, and we email a 6-digit code (valid 10 minutes, 5 tries, resend after 60 s).
 3. Entering the code verifies the email, activates the account and signs them in. Until then they can't sign in, and the password they chose isn't active.
 
 Admins can also edit, disable/enable, resend the invitation (for an active user this works as a password reset) and delete users. The server refuses to let an admin delete, disable or demote themselves, or remove the last active admin. Disabling, demoting or a password change signs that person out everywhere immediately.
+
+### Floors
+Floors are managed by admins on the **Floors** page. A person is on one or more floors (at least one is required); an admin may instead have **All floors**. Everything is scoped by floor on the server, not just hidden in the UI:
+
+- Reports, the dashboard and the people pickers only include people who share a floor with you. Someone with All floors is only visible to other All-floors admins (and the owner).
+- Team leaders see employees and other team leaders on their floors, never admins. They can manage employees only, and only hand out floors they are on themselves. When editing someone who is also on floors you aren't, those other floors are left untouched.
+- A floor can only be deleted when nobody is on it. If an account is deleted but its reports are kept, the reports remember the floors the person was on, so those floors' admins and team leaders still see them.
+- Accounts created before floors existed are migrated on first start: admins get All floors, everyone else is put on a floor named "Main Floor" (created if there are no floors yet). Rename it, add the real ones and move people from **Users**.
+
+### Data: import and export (Excel)
+Admins open **Data** (`/data`) to move data in and out as an `.xlsx` workbook. Everything is checked on the server, and an admin only ever exports or imports what their floors cover.
+
+- **Export:** tick Floors, Employees, Calling reports and / or Lead generation reports (or "Everything"), optionally narrow the report sheets to a date range, and the file downloads to the computer. Credentials, invitation links and codes are never written.
+- **Import:** choose a workbook made by the export (same sheet names and columns), tick what to bring in, and **Check file**: it reports what would be added, what already exists and which rows have problems, without changing anything. **Import** then applies it. Rows with a problem are left out, the rest go in.
+  - Floors and people are matched by name / email. People are added as *invited* (no email is sent: use **Resend** on the Users page), and people who already exist are never changed, so an import can't alter roles or access.
+  - Reports are matched by person (email), kind and day. Existing ones are left alone unless "Replace reports that already exist" is on. Reports from deleted accounts are exported for reference but skipped on import.
+  - The same rules as the screens apply: roles you can assign, floors you are on, people you can see, no future dates, the usual limits on every number. Limits: 4 MB and 20,000 rows per sheet.
+- **Emailed export:** an admin with every floor switches it on (daily, weekly on Mondays or monthly on the 1st) and picks the data, and whether reports cover just the period that ended or everything. Every active admin (and the owner) then gets an email with the workbook attached, limited to the floors they can see. "Email me a test" sends one to yourself. It needs email configured (`EMAIL_USER` / `EMAIL_PASS`) and a daily cron that calls `/api/cron/export` with `CRON_SECRET`: `vercel.json` has it for Vercel; on another host, schedule that call yourself.
 
 ### The owner
 One more account sits above the admins: the **owner**, for whoever runs the deployment. It is defined only by `OWNER_EMAIL` / `OWNER_PASSWORD` (and optional `OWNER_NAME`) in the server environment and is never stored in the database. So it isn't listed on the Users page, no admin can edit, disable, delete or re-invite it, and its email can't be given to anyone else. It signs in on the normal sign-in page and is an ordinary admin once in (Dashboard, All Reports, Users), except that it doesn't file reports. It also counts as the workspace's last-resort admin, so the "last active admin" guard never blocks removing a regular admin. To change its password, change `OWNER_PASSWORD` and redeploy; that signs it out everywhere. Reports it edits show its `OWNER_NAME` as the editor, so pick a name you're happy for admins to see.
@@ -95,19 +114,21 @@ Optional: `npm run db:setup` creates the collections and indexes up front (safe 
 | `POST /api/auth/logout`, `GET /api/auth/session` | anyone | end / read the session |
 | `GET /api/auth/invite/preview?token`, `POST .../accept`, `.../verify`, `.../resend` | invitee (token from the email) | the set-password + email-code flow |
 | `POST /api/auth/password` | signed in | change own password (other sessions are signed out) |
-| `GET /api/users`, `POST /api/users` | admin | list; invite |
-| `PATCH /api/users/:id`, `DELETE /api/users/:id[?withReports=true]` | admin | edit / disable / enable; delete |
-| `POST /api/users/:id/invite` | admin | send a new invitation / reset link |
+| `GET /api/floors`, `POST /api/floors` | signed in; admin to add | the floors you can see, with head counts; add one |
+| `PATCH /api/floors/:id`, `DELETE /api/floors/:id` | admin | rename; delete (refused while anyone is on it) |
+| `GET /api/users`, `POST /api/users` | admin, team leader | the accounts you manage (your floors); invite (with role and floors) |
+| `PATCH /api/users/:id`, `DELETE /api/users/:id[?withReports=true]` | admin, team leader (people they manage) | edit / disable / enable / move floors; delete |
+| `POST /api/users/:id/invite` | admin, team leader (people they manage) | send a new invitation / reset link |
 | `GET`/`PUT /api/settings` | signed in | your own theme, colours and background settings, your image list, and whether you've seen the tour |
 | `POST /api/settings/tour` | signed in | record that you finished or skipped the tour |
 | `POST /api/settings/backgrounds`, `GET`/`DELETE /api/settings/backgrounds/:id` | signed in (owner only) | upload, view, delete one of your images |
-| `GET /api/employees` | signed in | admin: everyone who can report; employee: just themselves |
-| `GET /api/reports?from&to&employeeId&kind` | signed in | admin: everyone; employee: own only |
-| `POST /api/reports` | signed in (employee or admin) | file own report (409 if that day is already filed) |
-| `GET /api/reports/:id` | admin or owner | read one report |
-| `PATCH /api/reports/:id` | admin: any report; others: own report, today only | correct the numbers (records who edited) |
-| `DELETE /api/reports/:id` | admin | delete a report |
+| `GET /api/employees` | signed in | the people you can see (your floors; all for an All-floors admin); employee: just themselves |
+| `GET /api/reports?from&to&employeeId&kind` | signed in | the reports of those people; employee: own only |
+| `POST /api/reports` | signed in (not the owner) | file own report, or `employeeId` for someone you can see if you're an admin / team leader (409 if that day is already filed) |
+| `GET /api/reports/:id` | signed in | read one report you can see (404 otherwise) |
+| `PATCH /api/reports/:id` | admin: any report they can see; others: own report, today only | correct the numbers (records who edited) |
+| `DELETE /api/reports/:id` | admin (reports they can see) | delete a report |
 
 **Total generation** on the lead report fills itself in as LinkedIn + Recruiter, and can be overridden by typing a different number (a link under the field restores the automatic sum). The stored total is what the dashboard and tables use.
 
-**Editing reports.** You can edit your own report for **today**; once the day is over only an admin can correct it. Admins can edit anyone's report from any day (and delete reports). "Today" is the server's date in `APP_TIMEZONE` (an IANA name like `Asia/Kolkata`, default UTC), so set it to where your team works. The browser asks the server for the date, so everyone agrees on what today is.
+**Editing reports.** You can edit your own reports on **any date** (pick the date on the report page). Only admins can edit someone else's report, from any day, and delete reports. "Today" (used for the future-date check and the dashboard) is the server's date in `APP_TIMEZONE` (an IANA name like `Asia/Kolkata`, default UTC), so set it to where your team works. The browser asks the server for the date, so everyone agrees on what today is.

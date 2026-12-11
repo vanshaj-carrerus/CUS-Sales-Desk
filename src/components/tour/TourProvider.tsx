@@ -301,7 +301,7 @@ function TourOverlay({ steps, onFinish }: { steps: TourStep[]; onFinish: () => v
           </div>
 
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-5 py-3.5">
-            <div className="flex items-center gap-1.5" aria-hidden>
+            <div className="flex items-center gap-1.5 max-[420px]:hidden" aria-hidden>
               {steps.map((s, i) => (
                 <span
                   key={s.id}
@@ -309,7 +309,7 @@ function TourOverlay({ steps, onFinish }: { steps: TourStep[]; onFinish: () => v
                 />
               ))}
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 gap-2 max-[420px]:w-full max-[420px]:[&>*]:flex-1">
               {isFirst ? (
                 <Button variant="ghost" onClick={onFinish}>
                   Skip

@@ -1,8 +1,10 @@
 import type { Filter } from "mongodb";
-import type { Report, ReportKind } from "@/types/sales";
-import { reportsCollection } from "./db";
+import { canViewPerson, personOf, sharesFloor } from "@/lib/permissions";
+import type { Report, ReportKind, Session } from "@/types/sales";
+import { reportsCollection, usersCollection } from "./db";
 import { ApiError, isDuplicateKey } from "./http";
 import { reportId, toReport, type ReportDoc } from "./models";
+import { personOfDoc, viewableFilter } from "./users";
 import { parseMetrics, type CreateReportBody } from "./validation";
 
 export interface ReportQuery {
@@ -12,23 +14,63 @@ export interface ReportQuery {
   to?: string;
 }
 
-/** Newest day first, then by employee: the same order the UI tables expect. */
-export async function listReports(query: ReportQuery = {}): Promise<Report[]> {
+const hasEveryFloor = (session: Session) => session.role === "admin" && session.allFloors;
+
+/**
+ * Whose reports this person may read: everyone's for an admin with every floor, their own for an employee, and
+ * for the rest the people on their floors (`viewableFilter`) plus the reports of deleted accounts that were on them.
+ * Returns null when there is nothing to narrow down.
+ */
+async function visibleTo(session: Session): Promise<Filter<ReportDoc> | null> {
+  if (hasEveryFloor(session)) return null;
+  if (session.role === "employee") return { employeeId: session.userId };
+  const ids = await (await usersCollection()).find(viewableFilter(session), { projection: { _id: 1 } }).map((u) => u._id).toArray();
+  return { $or: [{ employeeId: { $in: ids } }, { orphanFloorIds: { $in: session.floorIds } }] };
+}
+
+/** Newest day first, then by employee: the same order the UI tables expect. Only reports `session` is allowed to see. */
+export async function listReports(session: Session, query: ReportQuery = {}): Promise<Report[]> {
   const reports = await reportsCollection();
-  const filter: Filter<ReportDoc> = {};
-  if (query.employeeId) filter.employeeId = query.employeeId;
-  if (query.kind) filter.kind = query.kind;
+  const filters: Filter<ReportDoc>[] = [];
+  const scope = await visibleTo(session);
+  if (scope) filters.push(scope);
+  if (query.employeeId) filters.push({ employeeId: query.employeeId });
+  if (query.kind) filters.push({ kind: query.kind });
   if (query.from || query.to) {
-    filter.date = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
+    filters.push({ date: { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) } });
   }
-  const docs = await reports.find(filter).sort({ date: -1, employeeId: 1 }).toArray();
+  const docs = await reports.find(filters.length ? { $and: filters } : {}).sort({ date: -1, employeeId: 1 }).toArray();
   return docs.map(toReport);
 }
 
-export async function findReport(id: string): Promise<Report | null> {
-  const reports = await reportsCollection();
-  const doc = await reports.findOne({ _id: id });
-  return doc ? toReport(doc) : null;
+/** One report, or a 404 when it doesn't exist *or* isn't this person's to see, so ids can't be probed. */
+export async function findReportFor(session: Session, id: string): Promise<Report> {
+  const doc = await (await reportsCollection()).findOne({ _id: id });
+  if (!doc || !(await canSee(session, doc))) throw new ApiError(404, "Report not found.");
+  return toReport(doc);
+}
+
+async function canSee(session: Session, doc: ReportDoc): Promise<boolean> {
+  if (hasEveryFloor(session) || doc.employeeId === session.userId) return true;
+  if (session.role === "employee") return false;
+  const person = await (await usersCollection()).findOne({ _id: doc.employeeId });
+  // Account gone: the report carries the floors the person was on.
+  if (!person) return sharesFloor(session.floorIds, doc.orphanFloorIds ?? []);
+  return canViewPerson(personOf(session), personOfDoc(person));
+}
+
+/**
+ * Who `session` may file a report for, as the account that will own it. Yourself always; for admins and team
+ * leaders also an active person they can see. Anything else looks like a missing person.
+ */
+export async function reportOwnerFor(session: Session, employeeId: string | undefined): Promise<{ id: string; name: string }> {
+  if (!employeeId || employeeId === session.userId) return { id: session.userId, name: session.name };
+  if (session.role === "employee") throw new ApiError(403, "You can only submit reports for yourself.");
+  const person = await (await usersCollection()).findOne({ _id: employeeId });
+  if (!person || person.status !== "active" || !canViewPerson(personOf(session), personOfDoc(person))) {
+    throw new ApiError(404, "That person isn't on your floors.");
+  }
+  return { id: person._id, name: person.name };
 }
 
 /** The unique `_id` is what stops a second report for the same employee, kind and day, even under concurrent submits. */

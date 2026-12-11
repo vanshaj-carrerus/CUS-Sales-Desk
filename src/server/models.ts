@@ -5,10 +5,12 @@ import type { CallingMetrics, LeadGenMetrics } from "@/types/sales";
 
 export const COLLECTIONS = {
   users: "users",
+  floors: "floors",
   reports: "reports",
   loginAttempts: "login_attempts",
   userSettings: "user_settings",
   userBackgrounds: "user_backgrounds",
+  systemSettings: "system_settings",
 } as const;
 
 /**
@@ -27,6 +29,10 @@ export interface UserDoc {
   initials: string;
   color: string;
   role: UserRole;
+  /** Admins only: access to every floor, including ones added later. Then `floorIds` is empty. */
+  allFloors: boolean;
+  /** Ids of the floors they are on. At least one unless `allFloors` (enforced in users.ts and by the validator). */
+  floorIds: string[];
   /** Optional label: the sheet they usually file. Doesn't restrict what they can file. */
   focus: ReportKind | null;
   status: UserStatus;
@@ -79,11 +85,29 @@ interface ReportDocBase {
   submittedAt: Date;
   updatedAt: Date | null;
   updatedBy: string | null;
+  /**
+   * Set when the person's account is deleted but their reports are kept: the floors they were on, so those
+   * reports stay visible to the floors' admins and team leaders. Absent while the account exists (the report
+   * follows the person's current floors then).
+   */
+  orphanFloorIds?: string[];
 }
 
 export type ReportDoc =
   | (ReportDocBase & { kind: "calling"; metrics: CallingMetrics })
   | (ReportDocBase & { kind: "lead_generation"; metrics: LeadGenMetrics });
+
+/** A floor: one office (state) of the company. */
+export interface FloorDoc {
+  _id: string;
+  name: string;
+  /** Lower-cased name, unique: no two floors with the same name. */
+  nameKey: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const floorNameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** One document per user: their look and feel. */
 export interface UserSettingsDoc {
@@ -107,6 +131,22 @@ export interface BackgroundDoc {
   createdAt: Date;
 }
 
+/** Settings of the whole workspace (not of one person). One document per setting, keyed by name. */
+export interface ExportScheduleDoc {
+  _id: "export-schedule";
+  enabled: boolean;
+  frequency: "daily" | "weekly" | "monthly";
+  datasets: Array<"floors" | "employees" | "calling" | "lead_generation">;
+  reportRange: "period" | "all";
+  /** The app-time-zone day of the last automatic run, so a day is only ever sent once. */
+  lastRunDate: string | null;
+  lastRunAt: Date | null;
+  lastSent: number;
+  lastFailed: number;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
 /** Failed-login counter. Documents expire on their own via a TTL index on `expiresAt`. */
 export interface LoginAttemptDoc {
   _id: string;
@@ -123,6 +163,9 @@ export function toEmployee(doc: UserDoc): Employee {
     name: doc.name,
     initials: doc.initials,
     color: doc.color,
+    role: doc.role,
+    allFloors: doc.allFloors ?? false,
+    floorIds: doc.floorIds ?? [],
     focus: doc.focus,
     active: doc.status === "active",
   };
@@ -136,6 +179,8 @@ export function toAccount(doc: UserDoc): UserAccount {
     initials: doc.initials,
     color: doc.color,
     role: doc.role,
+    allFloors: doc.allFloors ?? false,
+    floorIds: doc.floorIds ?? [],
     focus: doc.focus,
     status: doc.status,
     invitedBy: doc.invitedBy,
@@ -146,7 +191,15 @@ export function toAccount(doc: UserDoc): UserAccount {
 }
 
 export function toSession(doc: UserDoc): Session {
-  return { userId: doc._id, name: doc.name, email: doc.email, role: doc.role, ...(doc._id === OWNER_ID ? { owner: true as const } : {}) };
+  return {
+    userId: doc._id,
+    name: doc.name,
+    email: doc.email,
+    role: doc.role,
+    allFloors: doc.allFloors ?? false,
+    floorIds: doc.floorIds ?? [],
+    ...(doc._id === OWNER_ID ? { owner: true as const } : {}),
+  };
 }
 
 export function toReport(doc: ReportDoc): Report {
@@ -160,7 +213,7 @@ export function toReport(doc: ReportDoc): Report {
     metrics:
       doc.kind === "lead_generation"
         ? { ...doc.metrics, totalGeneration: doc.metrics.totalGeneration ?? doc.metrics.linkedinLeads + doc.metrics.recruiterLeads }
-        : doc.metrics,
+        : { ...doc.metrics, pendingPayments: doc.metrics.pendingPayments ?? 0 },
     submittedAt: doc.submittedAt.toISOString(),
     updatedAt: doc.updatedAt ? doc.updatedAt.toISOString() : null,
     updatedBy: doc.updatedBy,

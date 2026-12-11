@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MailPlus, Pencil, Power, RotateCw, Trash2, UserPlus } from "lucide-react";
-import { Avatar, Button, Card, CardHeader, EmptyState, IconButton, PageHeader, cn, stagger } from "@/components/ui/primitives";
+import { Avatar, Button, Card, CardHeader, EmptyState, IconButton, PageHeader, STACK_LABEL, cn, stagger } from "@/components/ui/primitives";
+import { useFloors } from "@/hooks/useFloors";
 import { useSession } from "@/hooks/useSession";
 import { useToast } from "@/hooks/useToast";
 import { formatDateTime } from "@/lib/dates";
+import { ROLE_LABEL, canManagePerson, personOf } from "@/lib/permissions";
 import { KIND_META } from "@/lib/reportConfig";
 import { usersApi, type UserMutation } from "@/lib/reportsRepository";
 import type { UserAccount, UserStatus } from "@/types/sales";
@@ -19,7 +21,17 @@ const STATUS_STYLE: Record<UserStatus, { label: string; className: string }> = {
 
 export function UsersPage() {
   const { session } = useSession();
+  const { floors } = useFloors();
   const { notify } = useToast();
+  const isAdmin = session?.role === "admin";
+  const floorName = useMemo(() => new Map(floors.map((f) => [f.id, f.name])), [floors]);
+  /** "All floors", or the names of the floors this person is on (floors you can't see are only counted). */
+  const floorsOf = (u: UserAccount) => {
+    if (u.allFloors) return "All floors";
+    const names = u.floorIds.map((id) => floorName.get(id)).filter((n): n is string => !!n);
+    const hidden = u.floorIds.length - names.length;
+    return [names.join(", "), hidden > 0 ? `${names.length ? "+" : ""}${hidden} other` : ""].filter(Boolean).join(" ") || "—";
+  };
   const [users, setUsers] = useState<UserAccount[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
@@ -76,10 +88,14 @@ export function UsersPage() {
   return (
     <>
       <PageHeader
-        title="Users"
-        description="Only people you invite can sign in. Employees file reports; admins manage users and see everything."
+        title={isAdmin ? "Users" : "Team"}
+        description={
+          isAdmin
+            ? "Only people you invite can sign in. Everyone is on at least one floor: admins manage the people on their floors, team leaders look after their team, employees file reports."
+            : "Only people you invite can sign in. You manage the employees on your floors."
+        }
         actions={
-          <Button variant="primary" onClick={() => setInviting(true)}>
+          <Button variant="primary" className="max-sm:w-full" onClick={() => setInviting(true)}>
             <UserPlus className="size-4" /> Invite user
           </Button>
         }
@@ -100,24 +116,31 @@ export function UsersPage() {
             <EmptyState title="No users yet" description="Invite your first teammate to get started." />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-sm">
-                <thead>
+              <table className="w-full text-left text-sm max-md:block md:min-w-[900px]">
+                <thead className="max-md:sr-only">
                   <tr className="border-y border-line text-xs text-ink-faint">
                     <th className="px-5 py-2.5 font-medium">User</th>
                     <th className="px-3 py-2.5 font-medium">Role</th>
+                    <th className="px-3 py-2.5 font-medium">Floors</th>
                     <th className="px-3 py-2.5 font-medium">Status</th>
                     <th className="px-3 py-2.5 font-medium">Last sign-in</th>
                     <th className="px-5 py-2.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block max-md:border-t max-md:border-line">
                   {users.map((u, i) => {
                     const isSelf = u.id === session?.userId;
                     const status = STATUS_STYLE[u.status];
                     const busy = pending === u.id;
+                    // You can see yourself, but a team leader can't edit their own account (an admin can, within the usual limits).
+                    const manageable = !!session && canManagePerson(personOf(session), u);
                     return (
-                      <tr key={u.id} className="row-in border-b border-line/60 last:border-0" style={stagger(i)}>
-                        <td className="px-5 py-3">
+                      <tr
+                        key={u.id}
+                        className="row-in border-b border-line/60 last:border-0 max-md:grid max-md:grid-cols-2 max-md:gap-x-4 max-md:gap-y-3 max-md:px-4 max-md:py-4"
+                        style={stagger(i)}
+                      >
+                        <td className="px-5 py-3 max-md:col-span-2 max-md:min-w-0 max-md:p-0">
                           <div className="flex items-center gap-3">
                             <Avatar rep={u} />
                             <div className="min-w-0">
@@ -128,23 +151,27 @@ export function UsersPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-ink">
-                          {u.role === "admin" ? "Admin" : "Employee"}
+                        <td data-label="Role" className={cn("px-3 py-3 text-ink max-md:p-0", STACK_LABEL)}>
+                          {ROLE_LABEL[u.role]}
                           {u.focus ? <span className="block text-xs text-ink-faint">Usually {KIND_META[u.focus].label.toLowerCase()}</span> : null}
                         </td>
-                        <td className="px-3 py-3">
+                        <td data-label="Floors" className={cn("px-3 py-3 text-ink-muted max-md:p-0", STACK_LABEL)}>{floorsOf(u)}</td>
+                        <td data-label="Status" className={cn("px-3 py-3 max-md:p-0", STACK_LABEL)}>
                           <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", status.className)}>{status.label}</span>
                           {u.inviteExpiresAt ? (
                             <span className="mt-0.5 block text-xs text-ink-faint">Link expires {formatDateTime(u.inviteExpiresAt)}</span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3 text-ink-muted">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}</td>
-                        <td className="px-5 py-3">
-                          <div className="flex justify-end gap-1">
-                            <IconButton label={`Edit ${u.name}`} title="Edit" onClick={() => setEditing(u)} disabled={busy}>
-                              <Pencil />
-                            </IconButton>
-                            {u.status !== "disabled" ? (
+                        <td data-label="Last sign-in" className={cn("px-3 py-3 text-ink-muted max-md:col-span-2 max-md:p-0", STACK_LABEL)}>{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}</td>
+                        <td className="px-5 py-3 max-md:col-span-2 max-md:border-t max-md:border-line max-md:p-0 max-md:pt-3">
+                          <div className="flex justify-end gap-1 max-md:gap-2">
+                            {!manageable ? <span className="py-1.5 text-xs text-ink-faint">No actions</span> : null}
+                            {manageable ? (
+                              <IconButton label={`Edit ${u.name}`} title="Edit" onClick={() => setEditing(u)} disabled={busy}>
+                                <Pencil />
+                              </IconButton>
+                            ) : null}
+                            {manageable && u.status !== "disabled" ? (
                               <IconButton
                                 label={u.status === "invited" ? `Resend invitation to ${u.name}` : `Send ${u.name} a password reset link`}
                                 title={u.status === "invited" ? "Resend invitation" : "Send password reset link"}
@@ -161,7 +188,7 @@ export function UsersPage() {
                                 {u.status === "invited" ? <MailPlus /> : <RotateCw />}
                               </IconButton>
                             ) : null}
-                            {!isSelf && u.status !== "invited" ? (
+                            {manageable && !isSelf && u.status !== "invited" ? (
                               <IconButton
                                 label={u.status === "active" ? `Disable ${u.name}` : `Enable ${u.name}`}
                                 title={u.status === "active" ? "Disable account" : "Enable account"}
@@ -178,7 +205,7 @@ export function UsersPage() {
                                 <Power />
                               </IconButton>
                             ) : null}
-                            {!isSelf ? (
+                            {manageable && !isSelf ? (
                               <IconButton variant="danger" label={`Delete ${u.name}`} title="Delete" disabled={busy} onClick={() => setDeleting(u)}>
                                 <Trash2 />
                               </IconButton>

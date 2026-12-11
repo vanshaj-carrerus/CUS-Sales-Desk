@@ -37,7 +37,7 @@ const kb = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).t
 function ColorControl({ label, hint, value, custom, onChange, onReset }: { label: string; hint?: string; value: string; custom: boolean; onChange: (hex: string) => void; onReset?: () => void }) {
   const [text, setText] = useState<string | null>(null);
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <input
         type="color"
         aria-label={label}
@@ -45,7 +45,7 @@ function ColorControl({ label, hint, value, custom, onChange, onReset }: { label
         onChange={(e) => onChange(e.target.value)}
         className="size-10 shrink-0 cursor-pointer rounded-lg border border-line bg-transparent p-0.5"
       />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-32">
         <p className="text-sm font-medium text-ink">{label}</p>
         {hint ? <p className="truncate text-xs text-ink-faint">{hint}</p> : null}
       </div>
@@ -59,7 +59,7 @@ function ColorControl({ label, hint, value, custom, onChange, onReset }: { label
           if (HEX.test(e.target.value)) onChange(e.target.value.toLowerCase());
         }}
         onBlur={() => setText(null)}
-        className={HEX_INPUT_CLASS}
+        className={cn(HEX_INPUT_CLASS, "max-[410px]:ml-[3.25rem]")}
       />
       {onReset ? (
         <IconButton label={`Reset ${label}`} title="Back to default" disabled={!custom} onClick={onReset}>
@@ -178,8 +178,8 @@ export function SettingsPage() {
       <div className="space-y-6 pb-24">
         <Card className="stagger-in" style={stagger(0)}>
           <CardHeader title="Theme" description="Switches straight away." />
-          <div className="flex flex-wrap items-center gap-4 p-5">
-            <SegmentedControl label="Theme" value={mode} options={MODE_OPTIONS} onChange={setMode} />
+          <div className="flex flex-wrap items-center gap-4 p-4 sm:p-5">
+            <SegmentedControl label="Theme" value={mode} options={MODE_OPTIONS} onChange={setMode} className="max-sm:w-full" />
             <p className="flex items-center gap-2 text-sm text-ink-muted">
               {mode === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
               Colours below are kept separately for each theme.
@@ -197,7 +197,7 @@ export function SettingsPage() {
               </Button>
             }
           />
-          <div className="grid gap-4 p-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
             {COLOR_FIELDS.map((f) => (
               <ColorControl
                 key={f.key}
@@ -227,7 +227,7 @@ export function SettingsPage() {
         <Card className="stagger-in" style={stagger(2)}>
           <CardHeader title="Background" description="The default is the built-in background. Or pick a colour, or upload your own image." />
           <div className="space-y-5 p-5">
-            <SegmentedControl label="Background type" value={bg.type} options={BACKGROUND_OPTIONS} onChange={(type) => setBackground({ type })} />
+            <SegmentedControl label="Background type" value={bg.type} options={BACKGROUND_OPTIONS} onChange={(type) => setBackground({ type })} className="w-full sm:w-auto" />
 
             {bg.type === "color" ? (
               <div className="max-w-md">
@@ -300,7 +300,7 @@ export function SettingsPage() {
                   </ul>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Slider label={mode === "dark" ? "Darken image" : "Lighten image"} value={bg.dim} min={LIMITS.dim.min} max={LIMITS.dim.max} unit="%" onChange={(dim) => setBackground({ dim })} />
                   <Slider label="Blur" value={bg.blur} min={LIMITS.blur.min} max={LIMITS.blur.max} unit="px" onChange={(blur) => setBackground({ blur })} />
                 </div>
@@ -309,7 +309,7 @@ export function SettingsPage() {
 
             {bg.type !== "default" ? (
               <div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Slider
                     label="Card opacity"
                     value={settings.cardOpacity}
@@ -339,7 +339,7 @@ export function SettingsPage() {
         <Card className="stagger-in" style={stagger(3)}>
           <CardHeader title="Sidebar" description="The side menu on desktop, and the top and bottom bars on mobile. Pick its colour under Colours." />
           <div className="p-5">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Slider
                 label="Sidebar opacity"
                 value={settings.sidebarOpacity}
@@ -381,9 +381,9 @@ export function SettingsPage() {
 
       {dirty ? (
         <div className="fixed inset-x-0 bottom-[4.5rem] z-40 flex justify-center px-4 lg:bottom-6 lg:left-64">
-          <div className="rise-in flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border border-line-strong bg-elevated px-4 py-3 shadow-2xl">
+          <div className="rise-in flex w-full max-w-xl flex-col gap-3 rounded-2xl border border-line-strong bg-elevated px-4 py-3 shadow-2xl sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-ink">You have unsaved changes. This is a preview.</p>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 gap-2 max-sm:[&>*]:flex-1">
               <Button onClick={() => preview(null)} disabled={saving}>
                 Discard
               </Button>

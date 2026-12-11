@@ -2,6 +2,7 @@ import {
   Banknote,
   CalendarClock,
   CreditCard,
+  Hourglass,
   Handshake,
   BriefcaseBusiness,
   PhoneCall,
@@ -48,6 +49,7 @@ export const CALLING_FIELDS: ReadonlyArray<FieldDef<CallingMetrics>> = [
   { key: "closingToday", label: "Closing for today", icon: Handshake, max: 99 },
   { key: "tomorrowProspects", label: "Tomorrow prospect", icon: CalendarClock, max: 99 },
   { key: "collection", label: "Total collection", icon: Banknote, max: 9_999_999, money: true },
+  { key: "pendingPayments", label: "Pending payments", icon: Hourglass, max: 9_999_999, money: true },
 ];
 
 export const LEAD_FIELDS: ReadonlyArray<FieldDef<LeadGenMetrics>> = [
@@ -67,6 +69,7 @@ export const EMPTY_CALLING: CallingMetrics = {
   closingToday: 0,
   tomorrowProspects: 0,
   collection: 0,
+  pendingPayments: 0,
 };
 
 export const EMPTY_LEAD: LeadGenMetrics = {
@@ -113,6 +116,7 @@ export const COLUMNS: Record<ReportKind, readonly ColumnDef[]> = {
     { id: "closingToday", label: "Closing for today", short: "Closing" },
     { id: "tomorrowProspects", label: "Tomorrow prospect", short: "Tomorrow" },
     { id: "collection", label: "Total collection", short: "Collection", money: true },
+    { id: "pendingPayments", label: "Pending payments", short: "Pending", money: true },
   ],
   lead_generation: [
     { id: "creditsUsed", label: "No. of credits used", short: "Credits" },

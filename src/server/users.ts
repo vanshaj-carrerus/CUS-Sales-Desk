@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type { Filter } from "mongodb";
 import { EMPLOYEE_COLORS, initialsFor } from "@/lib/employees";
+import { ROLE_RANK, assignableRoles, canGrantAllFloors, canManagePerson, personOf, type Person } from "@/lib/permissions";
 import type { ReportKind, Session, UserRole, UserStatus } from "@/types/sales";
 import { generateOtp, hashOtp, hashPassword, hashesEqual, randomToken, sha256, verifyPassword } from "./crypto";
 import { reportsCollection, usersCollection } from "./db";
+import { assertFloorsExist } from "./floors";
 import { deleteAllForUser } from "./settings";
 import { requireEnv } from "./env";
 import { ApiError, isDuplicateKey } from "./http";
@@ -29,19 +32,79 @@ export async function getUserById(id: string): Promise<UserDoc | null> {
   return (await usersCollection()).findOne({ _id: id });
 }
 
-export async function listAccounts() {
-  const docs = await (await usersCollection()).find().sort({ role: 1, name: 1 }).toArray();
+export const personOfDoc = (doc: UserDoc): Person => ({ id: doc._id, role: doc.role, allFloors: doc.allFloors, floorIds: doc.floorIds });
+
+/** Mongo version of `canViewPerson` (lib/permissions.ts): whose reports `actor` may see. Keep the two in step. */
+export function viewableFilter(actor: Session): Filter<UserDoc> {
+  if (actor.role === "employee") return { _id: actor.userId };
+  if (actor.role === "admin" && actor.allFloors) return {};
+  const onMyFloors: Filter<UserDoc> = { allFloors: false, floorIds: { $in: actor.floorIds }, ...(actor.role === "team-leader" ? { role: { $ne: "admin" } } : {}) };
+  return { $or: [{ _id: actor.userId }, onMyFloors] };
+}
+
+/** Mongo version of `canManagePerson`, plus the person themselves (so they can find their own row). */
+function manageableFilter(actor: Session): Filter<UserDoc> {
+  if (actor.role === "admin" && actor.allFloors) return {};
+  const onMyFloors: Filter<UserDoc> = { allFloors: false, floorIds: { $in: actor.floorIds }, ...(actor.role === "team-leader" ? { role: "employee" } : {}) };
+  return { $or: [{ _id: actor.userId }, onMyFloors] };
+}
+
+/** The accounts the Users screen lists for this admin or team leader: everyone they can manage, and themselves. */
+export async function listAccounts(actor: Session) {
+  const docs = await (await usersCollection()).find(manageableFilter(actor)).toArray();
+  docs.sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role] || a.name.localeCompare(b.name));
   return docs.map(toAccount);
 }
 
-/** Everyone reports (admins included). Admins see all of them; anyone else only ever sees themselves. */
+/** Everyone reports (admins and team leaders included). You see the people on your floors, an employee only themselves. */
 export async function listEmployeesFor(session: Session) {
-  const users = await usersCollection();
-  if (session.role === "admin") {
-    return (await users.find().sort({ name: 1 }).toArray()).map(toEmployee);
+  const docs = await (await usersCollection()).find(viewableFilter(session)).sort({ name: 1 }).toArray();
+  return docs.map(toEmployee);
+}
+
+/** The account to act on, or a 403 when `actor` has no say over it. */
+async function loadManageable(actor: Session, id: string): Promise<UserDoc> {
+  const target = await getUserById(id);
+  if (!target) throw new ApiError(404, "User not found.");
+  if (!canManagePerson(personOf(actor), personOfDoc(target))) throw new ApiError(403, "You don't manage this person.");
+  return target;
+}
+
+/**
+ * The floors a new or edited account ends up on. `request` is what the caller asked for (either part may be absent
+ * on an edit, meaning "leave it"); `current` is the account before the edit (null for a new one).
+ *   - Only an admin who has every floor can give anyone every floor, and only to an admin.
+ *   - Anyone else can only hand out floors they are on. On an edit, floors of the person that the actor isn't on are
+ *     left exactly as they were, so a floor manager can't strip someone from a floor they can't even see.
+ *   - Everyone ends up on at least one floor (or on all of them).
+ */
+async function resolveFloors(
+  actor: Session,
+  role: UserRole,
+  request: { allFloors?: boolean; floorIds?: string[] },
+  current: Pick<UserDoc, "allFloors" | "floorIds"> | null,
+): Promise<{ allFloors: boolean; floorIds: string[] }> {
+  if (request.allFloors && role !== "admin") throw new ApiError(400, "Only admins can have access to every floor.");
+  // Staying admin keeps what they had; an ex-admin falls back to choosing floors.
+  const wantsAll = (request.allFloors ?? current?.allFloors ?? false) && role === "admin";
+  if (wantsAll) {
+    if (!current?.allFloors && !canGrantAllFloors(actor)) throw new ApiError(403, "Only an admin with access to every floor can give access to every floor.");
+    return { allFloors: true, floorIds: [] };
   }
-  const me = await users.findOne({ _id: session.userId });
-  return me ? [toEmployee(me)] : [];
+
+  const kept = current && !current.allFloors ? current.floorIds : [];
+  let floorIds: string[];
+  if (request.floorIds === undefined) {
+    floorIds = kept;
+  } else {
+    const requested = await assertFloorsExist(request.floorIds);
+    if (!actor.allFloors && !requested.every((id) => actor.floorIds.includes(id))) {
+      throw new ApiError(403, "You can only put people on floors you are on yourself.");
+    }
+    floorIds = actor.allFloors ? requested : [...kept.filter((id) => !actor.floorIds.includes(id)), ...requested];
+  }
+  if (floorIds.length === 0) throw new ApiError(400, "Choose at least one floor.");
+  return { allFloors: false, floorIds };
 }
 
 /** Admins who could still sign in without this one. The owner always counts: it can't be disabled or deleted. */
@@ -71,15 +134,21 @@ function inviteFields() {
   };
 }
 
-export async function createUser(input: {
-  email: string;
-  name: string;
-  role: UserRole;
-  focus: ReportKind | null;
-  invitedBy: string;
-}): Promise<{ user: UserDoc; inviteToken: string }> {
+export async function createUser(
+  actor: Session,
+  input: {
+    email: string;
+    name: string;
+    role: UserRole;
+    focus: ReportKind | null;
+    allFloors?: boolean;
+    floorIds?: string[];
+  },
+): Promise<{ user: UserDoc; inviteToken: string }> {
+  if (!assignableRoles(actor).includes(input.role)) throw new ApiError(403, "You can't create an account with this role.");
   // The owner's address belongs to the owner alone (same message as any taken address, so it isn't revealed).
   if (isOwnerEmail(input.email)) throw new ApiError(409, DUPLICATE_EMAIL);
+  const floors = await resolveFloors(actor, input.role, input, null);
   const users = await usersCollection();
   const now = new Date();
   const invite = inviteFields();
@@ -90,12 +159,13 @@ export async function createUser(input: {
     initials: initialsFor(input.name),
     color: EMPLOYEE_COLORS[(await users.countDocuments()) % EMPLOYEE_COLORS.length],
     role: input.role,
+    ...floors,
     focus: input.focus,
     status: "invited",
     passwordHash: null,
     emailVerifiedAt: null,
     sessionVersion: 0,
-    invitedBy: input.invitedBy,
+    invitedBy: actor.name,
     lastLoginAt: null,
     createdAt: now,
     updatedAt: now,
@@ -111,10 +181,10 @@ export async function createUser(input: {
 }
 
 /** New invitation link for someone who hasn't finished setting up (or who needs a password reset). */
-export async function reissueInvite(id: string, invitedBy: string): Promise<{ user: UserDoc; inviteToken: string }> {
+export async function reissueInvite(actor: Session, id: string): Promise<{ user: UserDoc; inviteToken: string }> {
+  const invitedBy = actor.name;
   const users = await usersCollection();
-  const existing = await users.findOne({ _id: id });
-  if (!existing) throw new ApiError(404, "User not found.");
+  const existing = await loadManageable(actor, id);
   if (existing.status === "disabled") throw new ApiError(409, "Enable this account before sending an invitation.");
   const invite = inviteFields();
   const user = await users.findOneAndUpdate(
@@ -133,19 +203,25 @@ export interface UserPatch {
   /** null clears it. */
   focus?: ReportKind | null;
   status?: Exclude<UserStatus, "invited">;
+  allFloors?: boolean;
+  floorIds?: string[];
 }
 
 export async function updateUser(actor: Session, id: string, patch: UserPatch): Promise<{ user: UserDoc; inviteToken: string | null }> {
   const users = await usersCollection();
-  const target = await users.findOne({ _id: id });
-  if (!target) throw new ApiError(404, "User not found.");
+  const target = await loadManageable(actor, id);
   const isSelf = actor.userId === id;
 
   if (isSelf && patch.role && patch.role !== target.role) throw new ApiError(400, "You can't change your own role.");
   if (isSelf && patch.status && patch.status !== target.status) throw new ApiError(400, "You can't disable your own account.");
+  if (patch.role && patch.role !== target.role && !assignableRoles(actor).includes(patch.role)) {
+    throw new ApiError(403, "You can't give someone this role.");
+  }
 
   const role = patch.role ?? target.role;
   const focus = patch.focus !== undefined ? patch.focus : target.focus;
+  const touchesFloors = patch.floorIds !== undefined || patch.allFloors !== undefined || role !== target.role;
+  const floors = touchesFloors ? await resolveFloors(actor, role, patch, target) : { allFloors: target.allFloors, floorIds: target.floorIds };
 
   let status: UserStatus = target.status;
   if (patch.status === "disabled") status = "disabled";
@@ -162,7 +238,7 @@ export async function updateUser(actor: Session, id: string, patch: UserPatch): 
     throw new ApiError(409, "This is the only active admin. Make someone else an admin first.");
   }
 
-  const set: Partial<UserDoc> = { role, focus, status, updatedAt: new Date() };
+  const set: Partial<UserDoc> = { role, ...floors, focus, status, updatedAt: new Date() };
   if (patch.name !== undefined) {
     set.name = patch.name;
     set.initials = initialsFor(patch.name);
@@ -204,8 +280,7 @@ export async function updateUser(actor: Session, id: string, patch: UserPatch): 
 export async function deleteUser(actor: Session, id: string, withReports: boolean): Promise<void> {
   if (actor.userId === id) throw new ApiError(400, "You can't delete your own account.");
   const users = await usersCollection();
-  const target = await users.findOne({ _id: id });
-  if (!target) throw new ApiError(404, "User not found.");
+  const target = await loadManageable(actor, id);
 
   if (target.role === "admin" && target.status === "active" && (await countOtherActiveAdmins(id)) === 0) {
     throw new ApiError(409, "This is the only active admin. Make someone else an admin first.");
@@ -215,6 +290,9 @@ export async function deleteUser(actor: Session, id: string, withReports: boolea
   if (withReports) {
     await reports.deleteMany({ employeeId: id });
   } else {
+    // The reports outlive the account, so remember which floors they belong to: that's how the floors' admins and
+    // team leaders keep seeing them. Someone with every floor leaves none, so only admins with every floor see theirs.
+    await reports.updateMany({ employeeId: id }, { $set: { orphanFloorIds: target.floorIds } });
     // The reports stay. Ones filed before names were recorded on reports get this person's name now, so they
     // can still be labelled once the account is gone.
     await reports.updateMany({ employeeId: id, employeeName: { $exists: false } }, { $set: { employeeName: target.name } });

@@ -1,7 +1,7 @@
 import { MongoClient, type Collection, type Db } from "mongodb";
 import { DB_NAME, requireEnv } from "./env";
-import { COLLECTIONS, type BackgroundDoc, type LoginAttemptDoc, type ReportDoc, type UserDoc, type UserSettingsDoc } from "./models";
-import { setupDatabase } from "./schema";
+import { COLLECTIONS, type BackgroundDoc, type ExportScheduleDoc, type FloorDoc, type LoginAttemptDoc, type ReportDoc, type UserDoc, type UserSettingsDoc } from "./models";
+import { SCHEMA_VERSION, setupDatabase } from "./schema";
 
 /**
  * One client per server process. In dev, hot reloads re-evaluate this module, so the
@@ -22,7 +22,7 @@ function getClient(): Promise<MongoClient> {
   return globalForMongo.mongoClient;
 }
 
-const globalForSchema = globalThis as unknown as { schemaReady?: Promise<void> };
+const globalForSchema = globalThis as unknown as { schemaReady?: Promise<void>; schemaVersion?: number };
 
 /**
  * Collections, validators and indexes are applied once per server process, so a new version of the app
@@ -30,6 +30,11 @@ const globalForSchema = globalThis as unknown as { schemaReady?: Promise<void> }
  */
 export async function getDb(): Promise<Db> {
   const db = (await getClient()).db(DB_NAME);
+  // The promise lives on globalThis so hot reloads reuse it; a changed SCHEMA_VERSION (new migration) must not be skipped.
+  if (globalForSchema.schemaVersion !== SCHEMA_VERSION) {
+    globalForSchema.schemaVersion = SCHEMA_VERSION;
+    globalForSchema.schemaReady = undefined;
+  }
   globalForSchema.schemaReady ??= setupDatabase(db).catch((err) => {
     globalForSchema.schemaReady = undefined; // try again on the next request
     console.error("[db] couldn't apply the schema (validators/indexes):", err instanceof Error ? err.message : err);
@@ -44,6 +49,10 @@ export async function usersCollection(): Promise<Collection<UserDoc>> {
   return (await getDb()).collection<UserDoc>(COLLECTIONS.users);
 }
 
+export async function floorsCollection(): Promise<Collection<FloorDoc>> {
+  return (await getDb()).collection<FloorDoc>(COLLECTIONS.floors);
+}
+
 export async function reportsCollection(): Promise<Collection<ReportDoc>> {
   return (await getDb()).collection<ReportDoc>(COLLECTIONS.reports);
 }
@@ -54,6 +63,10 @@ export async function userSettingsCollection(): Promise<Collection<UserSettingsD
 
 export async function backgroundsCollection(): Promise<Collection<BackgroundDoc>> {
   return (await getDb()).collection<BackgroundDoc>(COLLECTIONS.userBackgrounds);
+}
+
+export async function systemSettingsCollection(): Promise<Collection<ExportScheduleDoc>> {
+  return (await getDb()).collection<ExportScheduleDoc>(COLLECTIONS.systemSettings);
 }
 
 export async function loginAttemptsCollection(): Promise<Collection<LoginAttemptDoc>> {

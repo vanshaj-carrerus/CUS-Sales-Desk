@@ -36,9 +36,9 @@ export function BreakdownCard({ kind, totals }: { kind: ReportKind; totals: Metr
 
         <ul className="mt-5 space-y-3">
           {config.parts.map((p) => (
-            <li key={p.id} className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2 text-ink-muted">
-                <span className="size-2.5 rounded-full" style={{ background: metricColor(colors, p.id) }} />
+            <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex min-w-0 items-center gap-2 text-ink-muted">
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: metricColor(colors, p.id) }} />
                 {p.name}
               </span>
               <span className="tabular-nums text-ink">

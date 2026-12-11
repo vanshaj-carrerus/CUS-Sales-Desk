@@ -1,19 +1,22 @@
 import type { BackgroundInfo, UserSettings } from "@/lib/appearance";
-import type { ISODate, Employee, NewReportInput, Report, ReportKind, Session, UserAccount, UserRole } from "@/types/sales";
+import type { Dataset, ExportSchedule, ImportResult } from "@/lib/dataTransfer";
+import type { Floor, ISODate, Employee, NewReportInput, Report, ReportKind, Session, UserAccount, UserRole } from "@/types/sales";
 
 /**
  * The only seam between the UI and wherever reports live: here, the REST API
  * backed by MongoDB (see `src/app/api`). Components never call `fetch` themselves.
  */
 export interface ReportsRepository {
-  /** Admins: every employee. Employees: just themselves. */
+  /** Admins and team leaders: the people on their floors (everyone, for an admin with every floor). Employees: just themselves. */
   listEmployees(): Promise<Employee[]>;
-  /** Admins get every report; employees get their own. */
+  /** The reports of those same people. */
   listReports(): Promise<Report[]>;
-  /** Employees file their own daily report. One per employee, kind and date. */
+  /** File a daily report (your own, or for someone on your floors if you are an admin or team leader). One per person, kind and date. */
   submitReport(input: NewReportInput): Promise<Report>;
-  /** Admin correction of an existing report's numbers. */
+  /** Correction of an existing report's numbers. */
   updateReport(report: Report): Promise<Report>;
+  /** Admins only. */
+  deleteReport(id: string): Promise<void>;
 }
 
 /** Error carrying the message the API sent back, so it can be shown to the user as is. */
@@ -69,6 +72,10 @@ export function createApiRepository(): ReportsRepository {
     async updateReport(report) {
       return (await api<{ report: Report }>(`/api/reports/${encodeURIComponent(report.id)}`, { method: "PATCH", body: { metrics: report.metrics } })).report;
     },
+
+    async deleteReport(id) {
+      await api(`/api/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+    },
   };
 }
 
@@ -118,7 +125,7 @@ export const inviteApi = {
 };
 
 // --------------------------------------------------------------------------
-// User management (admin)
+// User management (admins and team leaders, for the people on their floors)
 // --------------------------------------------------------------------------
 
 export interface NewUserInput {
@@ -126,6 +133,9 @@ export interface NewUserInput {
   email: string;
   role: UserRole;
   focus?: ReportKind | null;
+  /** Admins with every floor only. Otherwise at least one floor id is required. */
+  allFloors?: boolean;
+  floorIds?: string[];
 }
 
 export interface UserPatchInput {
@@ -135,6 +145,9 @@ export interface UserPatchInput {
   /** null clears it. */
   focus?: ReportKind | null;
   status?: "active" | "disabled";
+  allFloors?: boolean;
+  /** The floors to set, among the ones you can assign; the person's other floors stay as they are. */
+  floorIds?: string[];
 }
 
 /** Mutations that may send an email report back whether it went out, so the UI never claims a send that failed. */
@@ -159,6 +172,70 @@ export const usersApi = {
   },
   async remove(id: string, withReports: boolean): Promise<void> {
     await api(`/api/users/${encodeURIComponent(id)}${withReports ? "?withReports=true" : ""}`, { method: "DELETE" });
+  },
+};
+
+// --------------------------------------------------------------------------
+// Floors
+// --------------------------------------------------------------------------
+
+export const floorsApi = {
+  /** The floors you can see: all of them for an admin with every floor, otherwise yours. */
+  async list(): Promise<Floor[]> {
+    return (await api<{ floors: Floor[] }>("/api/floors")).floors;
+  },
+  async create(name: string): Promise<Floor> {
+    return (await api<{ floor: Floor }>("/api/floors", { method: "POST", body: { name } })).floor;
+  },
+  async rename(id: string, name: string): Promise<void> {
+    await api(`/api/floors/${encodeURIComponent(id)}`, { method: "PATCH", body: { name } });
+  },
+  async remove(id: string): Promise<void> {
+    await api(`/api/floors/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+};
+
+// --------------------------------------------------------------------------
+// Import / export (Excel)
+// --------------------------------------------------------------------------
+
+export const dataApi = {
+  /** Downloads the chosen data as a workbook. Returns the file and the name the server gave it. */
+  async export(datasets: readonly Dataset[], range: { from?: string; to?: string } = {}): Promise<{ blob: Blob; filename: string }> {
+    const params = new URLSearchParams({ datasets: datasets.join(",") });
+    if (range.from) params.set("from", range.from);
+    if (range.to) params.set("to", range.to);
+    let response: Response;
+    try {
+      response = await fetch(`/api/data/export?${params}`, { cache: "no-store" });
+    } catch {
+      throw new ApiRequestError("Can't reach the server. Check your connection and try again.", 0);
+    }
+    if (!response.ok) {
+      const data: unknown = await response.json().catch(() => null);
+      const message = typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "Couldn't export the data. Please try again.";
+      throw new ApiRequestError(message, response.status);
+    }
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { blob: await response.blob(), filename: name ?? "cus-sales-desk.xlsx" };
+  },
+  /** `dryRun`: only check the file and say what importing it would do. */
+  importFile(file: File, datasets: readonly Dataset[], options: { overwrite: boolean; dryRun: boolean }): Promise<ImportResult> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("datasets", datasets.join(","));
+    if (options.overwrite) form.append("overwrite", "true");
+    return api<ImportResult>(`/api/data/import?dryRun=${options.dryRun}`, { method: "POST", body: form });
+  },
+  async getSchedule(): Promise<ExportSchedule> {
+    return (await api<{ schedule: ExportSchedule }>("/api/data/schedule")).schedule;
+  },
+  async saveSchedule(schedule: Pick<ExportSchedule, "enabled" | "frequency" | "datasets" | "reportRange">): Promise<ExportSchedule> {
+    return (await api<{ schedule: ExportSchedule }>("/api/data/schedule", { method: "PUT", body: schedule })).schedule;
+  },
+  /** Emails the signed-in admin a sample of the scheduled export. */
+  async sendTest(): Promise<string> {
+    return (await api<{ sentTo: string }>("/api/data/schedule/test", { method: "POST" })).sentTo;
   },
 };
 

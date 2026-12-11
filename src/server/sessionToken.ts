@@ -1,3 +1,4 @@
+import type { UserRole } from "@/types/sales";
 import { requireEnv } from "./env";
 
 /** Shared by `auth.ts` (route handlers) and `proxy.ts` (page guard); free of Next and database imports. */
@@ -7,7 +8,7 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 export interface TokenPayload {
   /** User id. */
   sub: string;
-  role: "admin" | "employee";
+  role: UserRole;
   /** The user's `sessionVersion` when the cookie was issued. */
   ver: number;
   /** Expiry, seconds since epoch. */

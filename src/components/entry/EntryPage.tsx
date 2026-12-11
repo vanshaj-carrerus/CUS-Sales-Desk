@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, Lock, Pencil, Send } from "lucide-react";
 import { RollupTable } from "@/components/reports/RollupTable";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { Select } from "@/components/ui/Select";
 import {
   Avatar,
   Button,
@@ -39,9 +40,14 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
   const today = useToday();
   const { reports, employees, getEmployee, loadStatus } = useReports();
 
-  const employeeId = session?.userId ?? null;
-  const employee = employeeId ? getEmployee(employeeId) : undefined;
+  const myId = session?.userId ?? null;
   const isAdmin = session?.role === "admin";
+  // Admins and team leaders can file for anyone they can see; `chosenId` is who they picked (nobody: themselves).
+  const canFileForOthers = session ? session.role !== "employee" : false;
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const employeeId = canFileForOthers && chosenId && employees.some((e) => e.id === chosenId) ? chosenId : myId;
+  const isSelf = employeeId === myId;
+  const employee = employeeId ? getEmployee(employeeId) : undefined;
 
   const [date, setDate] = useState(today);
   const [granularity, setGranularity] = useState<Granularity>("daily");
@@ -53,9 +59,10 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
     [reports, employeeId, kind],
   );
   const existing = mine.find((r) => r.date === date) ?? null;
-  // Your own report can be changed on its own day; admins can change any day. The server enforces the same rule.
-  const canEdit = existing !== null && (isAdmin || existing.date === today);
+  // Admins can change any report on any day; everyone else their own reports, also on any day. The server enforces the same rule.
+  const canEdit = existing !== null && (isAdmin || isSelf);
   const rows = useMemo(() => toRows(mine, granularity, employees.map((e) => e.id)), [mine, granularity, employees]);
+  const whose = isSelf ? "My" : `${employee?.name.split(" ")[0] ?? "Their"}'s`;
 
   return (
     <>
@@ -70,6 +77,16 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
               <p className="truncate text-sm text-ink-muted">{formatLong(date)}</p>
             </div>
           </div>
+          {canFileForOthers && employees.length > 1 ? (
+            <div className="w-full sm:w-56">
+              <Select
+                label="Filing for"
+                value={employeeId ?? ""}
+                onChange={(e) => setChosenId(e.target.value)}
+                options={employees.map((e) => ({ value: e.id, label: e.id === myId ? `${e.name} (you)` : e.name }))}
+              />
+            </div>
+          ) : null}
           <div data-tour="report-date" className="w-full sm:w-48">
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">Report date</span>
             <DatePicker label="Report date" value={date} max={today} onChange={(d) => d && setDate(d)} />
@@ -80,12 +97,13 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
       {employeeId ? (
         // Remounting per date and report resets the form to that report's saved numbers.
         <EntryForm
-          key={`${kind}:${date}:${existing?.id ?? "new"}`}
+          key={`${kind}:${employeeId}:${date}:${existing?.id ?? "new"}`}
           kind={kind}
           employeeId={employeeId}
           date={date}
           isToday={date === today}
           isAdmin={isAdmin}
+          forName={isSelf ? null : (employee?.name ?? "them")}
           existing={existing}
           canEdit={canEdit}
           onSaved={() => {
@@ -98,9 +116,9 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
       <div data-tour="my-reports" className="stagger-in mt-6" style={stagger(2)}>
       <Card className="overflow-hidden">
         <CardHeader
-          title="My reports"
-          description="Weekly and monthly views add up your daily reports automatically."
-          action={<SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} />}
+          title={`${whose} reports`}
+          description={isSelf ? "Weekly and monthly views add up your daily reports automatically." : "Weekly and monthly views add up their daily reports automatically."}
+          action={<SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} className="w-full sm:w-auto" />}
         />
         <div className="mt-4">
           {loadStatus === "loading" ? (
@@ -120,7 +138,7 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
               totals={rows.length > 0 ? sumReports(mine) : undefined}
               highlightKey={highlightKey}
               emptyTitle="No reports yet"
-              emptyDescription="Submit your first daily report above and it will show up here."
+              emptyDescription={isSelf ? "Submit your first daily report above and it will show up here." : "Submit their first daily report above and it will show up here."}
             />
           )}
         </div>
@@ -136,12 +154,14 @@ interface EntryFormProps {
   date: string;
   isToday: boolean;
   isAdmin: boolean;
+  /** Set when filing for someone else: their name. Null when it's your own report. */
+  forName: string | null;
   existing: Report | null;
   canEdit: boolean;
   onSaved: () => void;
 }
 
-function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit, onSaved }: EntryFormProps) {
+function EntryForm({ kind, employeeId, date, isToday, isAdmin, forName, existing, canEdit, onSaved }: EntryFormProps) {
   const { submitReport, updateReport } = useReports();
   const { notify } = useToast();
   const meta = KIND_META[kind];
@@ -195,14 +215,16 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
           title={isToday ? "Today's numbers" : "Numbers for this date"}
           description={existing ? undefined : "Same columns as the team sheet. Fill in what you did for this date."}
         />
-        <div className="space-y-4 p-5">
+        <div className="space-y-4 p-4 sm:p-5">
           {existing && canEdit ? (
             <div className="fade-in flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-ink">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-positive" />
               <p>
-                {isAdmin && !isToday
-                  ? `You filed this ${meta.label.toLowerCase()} report earlier. As an admin you can edit it any time.`
-                  : `You've submitted today's ${meta.label.toLowerCase()} report. You can keep editing it until the day ends.`}
+                {forName
+                  ? `${forName}'s ${meta.label.toLowerCase()} report is already filed for this date. As an admin you can edit it any time.`
+                  : isAdmin && !isToday
+                    ? `You filed this ${meta.label.toLowerCase()} report earlier. As an admin you can edit it any time.`
+                    : `You've already filed this ${meta.label.toLowerCase()} report. You can edit it any time.`}
               </p>
             </div>
           ) : null}
@@ -210,8 +232,9 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
             <div className="fade-in flex items-start gap-2 rounded-xl border border-line-strong bg-hover px-4 py-3 text-sm text-ink">
               <Lock className="mt-0.5 size-4 shrink-0 text-ink-muted" />
               <p>
-                This {meta.label.toLowerCase()} report is from an earlier day, so it can no longer be edited here. See it in the table below, or ask an
-                admin if something needs correcting.
+                {forName
+                  ? `${forName}'s ${meta.label.toLowerCase()} report is already filed for this date. Only an admin can change it. See it in the table below.`
+                  : `This ${meta.label.toLowerCase()} report can't be edited here. See it in the table below, or ask an admin if something needs correcting.`}
               </p>
             </div>
           ) : null}
@@ -224,7 +247,7 @@ function EntryForm({ kind, employeeId, date, isToday, isAdmin, existing, canEdit
           </fieldset>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {attempted && hasErrors ? <p className="text-sm text-danger">Fix the highlighted fields to submit.</p> : null}
-            <Button type="submit" variant="primary" disabled={locked || submitting || (existing !== null && unchanged)} className="h-10 px-5">
+            <Button type="submit" variant="primary" disabled={locked || submitting || (existing !== null && unchanged)} className="h-10 px-5 max-sm:w-full">
               {existing ? <Pencil className="size-4" /> : <Send className="size-4" />}
               {submitting ? (existing ? "Saving…" : "Submitting…") : existing ? "Update report" : "Submit report"}
             </Button>

@@ -5,8 +5,9 @@ import { FilterX } from "lucide-react";
 import { Button, Card, PageHeader, SegmentedControl, cn } from "@/components/ui/primitives";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
+import { useFloorFilter } from "@/hooks/useFloors";
 import { useReports } from "@/hooks/useReports";
-import { useToday } from "@/hooks/useSession";
+import { useSession, useToday } from "@/hooks/useSession";
 import { inRange, reportsOfKind } from "@/lib/analytics";
 import { addDays } from "@/lib/dates";
 import { KIND_META, REPORT_KINDS } from "@/lib/reportConfig";
@@ -32,7 +33,12 @@ const buildPresets = (today: string): Array<{ label: string; range: DateRange }>
 const DEFAULT_PRESET = 2; // Last 7 days
 
 export function AdminReportsPage() {
-  const { reports, employees, getEmployee, loadStatus } = useReports();
+  const { reports: allReports, employees: allEmployees, getEmployee, loadStatus } = useReports();
+  const { session } = useSession();
+  const floor = useFloorFilter(allEmployees, allReports);
+  const { reports, employees } = floor;
+  // Only admins correct or delete reports; team leaders read them (and file their own from the report pages).
+  const isAdmin = session?.role === "admin";
   const today = useToday();
   const presets = useMemo(() => buildPresets(today), [today]);
   const [kind, setKind] = useState<ReportKind>("calling");
@@ -50,14 +56,18 @@ export function AdminReportsPage() {
   const totals = useMemo(() => sumReports(filtered), [filtered]);
 
   const activePreset = presets.find((p) => p.range.from === range.from && p.range.to === range.to);
-  const isFiltered = employeeId !== "all" || range.from !== presets[DEFAULT_PRESET].range.from || range.to !== presets[DEFAULT_PRESET].range.to;
+  const isFiltered = employeeId !== "all" || floor.floorId !== "all" || range.from !== presets[DEFAULT_PRESET].range.from || range.to !== presets[DEFAULT_PRESET].range.to;
 
   return (
     <>
       <PageHeader
-        title="All Reports"
-        description="Every employee's submissions. Switch between daily, weekly and monthly totals, and edit daily entries."
-        actions={<SegmentedControl label="Report type" value={kind} options={KIND_OPTIONS} onChange={setKind} />}
+        title={isAdmin ? "All Reports" : "Floor Reports"}
+        description={
+          isAdmin
+            ? "Everyone's submissions on your floors. Switch between daily, weekly and monthly totals, and edit or delete daily entries."
+            : "Your floors' submissions. Switch between daily, weekly and monthly totals."
+        }
+        actions={<SegmentedControl label="Report type" value={kind} options={KIND_OPTIONS} onChange={setKind} className="w-full sm:w-auto" />}
       />
 
       <Card className="mb-4 p-4">
@@ -79,7 +89,18 @@ export function AdminReportsPage() {
             </button>
           ))}
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {floor.show ? (
+            <Select
+              label="Floor"
+              value={floor.floorId}
+              onChange={(e) => {
+                floor.setFloorId(e.target.value);
+                setEmployeeId("all");
+              }}
+              options={floor.options}
+            />
+          ) : null}
           <div>
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">From</span>
             <DatePicker label="From" value={range.from} max={range.to ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange((r) => ({ ...r, from: d }))} />
@@ -101,6 +122,7 @@ export function AdminReportsPage() {
               onClick={() => {
                 setRange(presets[DEFAULT_PRESET].range);
                 setEmployeeId("all");
+                floor.setFloorId("all");
               }}
             >
               <FilterX className="size-4" /> Reset
@@ -110,15 +132,16 @@ export function AdminReportsPage() {
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-4 sm:px-5">
           <p className="text-sm text-ink-muted">
             <span className="font-semibold text-ink tabular-nums">{filtered.length}</span> daily reports in view
           </p>
-          <SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} />
+          <SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} className="w-full sm:w-auto" />
         </div>
         {granularity !== "daily" ? (
-          <p className="border-t border-line bg-accent/5 px-5 py-2 text-xs text-ink-muted">
-            Weekly (Mon–Sun) and monthly rows are totals of each employee&apos;s daily reports. Switch to Daily to edit an entry.
+          <p className="border-t border-line bg-accent/5 px-4 py-2 text-xs text-ink-muted sm:px-5">
+            Weekly (Mon–Sun) and monthly rows are totals of each employee&apos;s daily reports.
+            {isAdmin ? " Switch to Daily to edit an entry." : ""}
           </p>
         ) : null}
         {loadStatus === "loading" ? (
@@ -129,13 +152,13 @@ export function AdminReportsPage() {
           </div>
         ) : (
           <RollupTable
-            key={`${kind}:${granularity}:${employeeId}:${range.from}:${range.to}`}
+            key={`${kind}:${granularity}:${floor.floorId}:${employeeId}:${range.from}:${range.to}`}
             kind={kind}
             granularity={granularity}
             rows={rows}
             getEmployee={getEmployee}
             grouped
-            onEdit={granularity === "daily" ? setEditingId : undefined}
+            onEdit={isAdmin && granularity === "daily" ? setEditingId : undefined}
             totals={totals}
             pageSize={30}
             emptyTitle="No reports match these filters"

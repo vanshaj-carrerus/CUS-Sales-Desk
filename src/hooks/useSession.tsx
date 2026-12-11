@@ -20,7 +20,8 @@ interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 const sameSession = (a: Session | null | undefined, b: Session | null) =>
-  a === b || (!!a && !!b && a.userId === b.userId && a.role === b.role && a.name === b.name && a.email === b.email);
+  a === b ||
+  (!!a && !!b && a.userId === b.userId && a.role === b.role && a.name === b.name && a.email === b.email && a.allFloors === b.allFloors && a.floorIds.join() === b.floorIds.join());
 
 /** The session lives in an httpOnly cookie the server checks; the client only mirrors who is signed in. */
 export function SessionProvider({ children }: { children: ReactNode }) {

@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, ClipboardList, ListChecks, PartyPopper, PhoneCall, Settings, Sparkles, Table2, UserSearch, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, CalendarDays, ClipboardList, ListChecks, PartyPopper, PhoneCall, Settings, Sparkles, Table2, UserSearch, Users, type LucideIcon } from "lucide-react";
 import type { UserRole } from "@/types/sales";
 
 /**
@@ -46,46 +46,63 @@ export function tourSteps(role: UserRole, name: string, owner = false): TourStep
 function allSteps(role: UserRole, name: string): TourStep[] {
   const first = name.trim().split(/\s+/)[0] || "there";
   const admin = role === "admin";
+  // Admins and team leaders look after the people on their floors; employees only file their own reports.
+  const manager = role !== "employee";
 
-  // What happens after submitting differs: admins can correct their own reports on any date.
+  // What happens after submitting differs: admins can correct any report on any date.
   const afterSubmit = admin
     ? "Press Submit report when you're done. As an admin you can edit your own reports on any date, and anyone's from All Reports."
-    : "Press Submit report when you're done. You can edit today's report until the day ends; after that, only an admin can correct it.";
+    : "Press Submit report when you're done. You can edit your own reports any time: pick the report's date and press Update report.";
 
   return [
     {
       id: "welcome",
       icon: Sparkles,
       title: `Welcome, ${first}`,
-      body: admin
-        ? "A quick tour of what you can do here: see your whole team's numbers, manage who has access, and file your own daily reports like everyone else. It takes about two minutes, you can skip it at any time, and you can replay it from Settings."
+      body: manager
+        ? "A quick tour of what you can do here: see the numbers of the floors you look after, manage who has access, and file daily reports for yourself and your team. It takes about two minutes, you can skip it at any time, and you can replay it from Settings."
         : "A quick tour of the Sales Desk: how to file your daily reports and where to find your numbers. It takes about a minute, you can skip it at any time, and you can replay it from Settings.",
     },
 
-    // Admin-only: the parts of the app employees don't have.
-    ...(admin
+    // The parts of the app employees don't have.
+    ...(manager
       ? ([
           {
             id: "nav-dashboard",
       icon: BarChart3,
             target: "nav-dashboard",
             title: "Dashboard",
-            body: "Your team's numbers at a glance: totals, trends over time, how each person compares, and who still hasn't submitted today.",
+            body: "Your floors' numbers at a glance: totals, trends over time, how each person compares, and who still hasn't submitted today. If you are on more than one floor, pick which one to look at.",
           },
           {
             id: "nav-reports",
       icon: ClipboardList,
             target: "nav-reports",
-            title: "All Reports",
-            body: "Every employee's reports by day, week or month. Use the pencil on any daily entry to correct it, from any date.",
+            title: admin ? "All Reports" : "Floor Reports",
+            body: admin
+              ? "Everyone's reports on your floors by day, week or month. Use the pencil on any daily entry to correct or delete it, from any date."
+              : "Your floors' reports by day, week or month.",
           },
           {
             id: "nav-users",
       icon: Users,
             target: "nav-users",
-            title: "Users",
-            body: "Invite employees and other admins by email. They choose a password and confirm a code before they can sign in. You can also edit, disable or delete accounts here.",
+            title: admin ? "Users" : "Team",
+            body: admin
+              ? "Invite admins, team leaders and employees by email and put them on a floor. They choose a password and confirm a code before they can sign in. You can also edit, disable or delete accounts here."
+              : "Invite employees onto your floors by email. They choose a password and confirm a code before they can sign in. You can also edit, disable or delete their accounts here.",
           },
+          ...(admin
+            ? ([
+                {
+                  id: "nav-floors",
+                  icon: Building2,
+                  target: "nav-floors",
+                  title: "Floors",
+                  body: "Floors are your offices (states). Add, rename or delete them here; everyone belongs to at least one, and admins and team leaders only see the floors they are on.",
+                },
+              ] satisfies TourStep[])
+            : []),
         ] satisfies TourStep[])
       : []),
 
@@ -94,7 +111,7 @@ function allSteps(role: UserRole, name: string): TourStep[] {
       icon: PhoneCall,
       target: "nav-calling",
       title: "Calling Report",
-      body: admin ? "File your own daily calling numbers here, just like your team does. Lead generation has its own page just below it." : "This is where you file your daily calling numbers. Lead generation has its own page just below it.",
+      body: manager ? "File your own daily calling numbers here, or pick someone from \"Filing for\" to file for them. Lead generation has its own page just below it." : "This is where you file your daily calling numbers. Lead generation has its own page just below it.",
     },
     {
       id: "report-date",
@@ -118,6 +135,7 @@ function allSteps(role: UserRole, name: string): TourStep[] {
         { name: "Closing for today", text: "deals you closed today" },
         { name: "Tomorrow prospect", text: "people you'll follow up with tomorrow" },
         { name: "Total collection", text: "money you collected today" },
+        { name: "Pending payments", text: "money still owed to you, for example when a candidate has paid only half" },
       ],
       note: afterSubmit,
     },
@@ -163,8 +181,8 @@ function allSteps(role: UserRole, name: string): TourStep[] {
       id: "done",
       icon: PartyPopper,
       title: "You're all set",
-      body: admin
-        ? "That's everything. Check the Dashboard to see how the team is doing, and use Users to bring in new people."
+      body: manager
+        ? "That's everything. Check the Dashboard to see how your floors are doing, and use the Users page to bring in new people."
         : "That's everything. Fill in your numbers at the end of each day, and use Settings to make the Sales Desk your own.",
     },
   ];

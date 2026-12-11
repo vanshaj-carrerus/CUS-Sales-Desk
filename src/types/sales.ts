@@ -5,7 +5,8 @@ export type ISODateTime = string;
 
 export type ReportKind = "calling" | "lead_generation";
 export type Granularity = "daily" | "weekly" | "monthly";
-export type UserRole = "admin" | "employee";
+/** admin: sees and manages the floors they are on (every floor, if `allFloors`) · team-leader: leads their floors · employee: files their own reports. */
+export type UserRole = "admin" | "team-leader" | "employee";
 /** invited: set up pending (can't sign in yet) · active · disabled: kept for history, can't sign in. */
 export type UserStatus = "invited" | "active" | "disabled";
 
@@ -15,8 +16,20 @@ export interface Session {
   name: string;
   email: string;
   role: UserRole;
+  /** Admins only: they can see and manage every floor, including ones added later. `floorIds` is then empty. */
+  allFloors: boolean;
+  /** The floors this person is assigned to. At least one unless `allFloors`. */
+  floorIds: string[];
   /** The hidden owner account (see `server/owner.ts`). It is an admin, but isn't a person who files reports. */
   owner?: true;
+}
+
+/** A floor: one of the company's offices (a state). Admins add, rename and delete them. */
+export interface Floor {
+  id: string;
+  name: string;
+  /** People assigned to this floor directly (admins with access to every floor aren't counted). */
+  people: number;
 }
 
 /** An account as the admin's user-management screen sees it (never includes credentials). */
@@ -27,6 +40,8 @@ export interface UserAccount {
   initials: string;
   color: string;
   role: UserRole;
+  allFloors: boolean;
+  floorIds: string[];
   /** The sheet this person usually files (optional). Everyone can file both. */
   focus: ReportKind | null;
   status: UserStatus;
@@ -43,6 +58,9 @@ export interface Employee {
   initials: string;
   /** Avatar background colour (hex). */
   color: string;
+  role: UserRole;
+  allFloors: boolean;
+  floorIds: string[];
   /** The sheet this person usually reports on, if any. Only used to know whose report is still missing today: anyone can file either. */
   focus: ReportKind | null;
   /** Only active accounts appear in pickers and charts; deactivated people keep their past reports. */
@@ -51,7 +69,7 @@ export interface Employee {
   deleted?: boolean;
 }
 
-/** Calling sheet: No. of call, Total VM, Total Connected, Closing for Today, Tomorrow Prospect, Total Collection. */
+/** Calling sheet: No. of call, Total VM, Total Connected, Closing for Today, Tomorrow Prospect, Total Collection, Pending Payments. */
 export type CallingMetrics = {
   calls: number;
   voicemails: number;
@@ -59,6 +77,8 @@ export type CallingMetrics = {
   closingToday: number;
   tomorrowProspects: number;
   collection: number;
+  /** Money still owed on deals, e.g. a candidate who has paid only half so far. Reports saved before this existed have 0. */
+  pendingPayments: number;
 };
 
 /**

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CALLING_FIELDS, LEAD_FIELDS } from "@/lib/reportConfig";
 import { COLOR_KEYS, BACKGROUND_TYPES, HEX, LIMITS } from "@/lib/appearance";
+import { DATASETS, SCHEDULE_FREQUENCIES } from "@/lib/dataTransfer";
 import { todayInAppTimezone } from "./clock";
 import type { CallingMetrics, LeadGenMetrics, ReportKind } from "@/types/sales";
 
@@ -29,7 +30,11 @@ const fieldShape = (fields: ReadonlyArray<{ key: string; max: number }>) =>
 // --------------------------------------------------------------------------
 
 // Each number is checked on its own (whole, non-negative, within its limit); they aren't cross-checked against each other.
-export const callingMetrics = z.strictObject(fieldShape(CALLING_FIELDS)).transform((m) => m as CallingMetrics);
+// Pending payments is optional on the wire (older forms, imports and files don't send it): it then counts as 0.
+const callingShape = fieldShape(CALLING_FIELDS);
+export const callingMetrics = z
+  .strictObject({ ...callingShape, pendingPayments: callingShape.pendingPayments.optional() })
+  .transform((m) => ({ ...m, pendingPayments: m.pendingPayments ?? 0 }) as CallingMetrics);
 
 // The total is optional on the wire: anything that doesn't send one gets LinkedIn + Recruiter.
 const leadShape = fieldShape(LEAD_FIELDS);
@@ -83,9 +88,17 @@ export const listReportsQuery = z.strictObject({
 });
 
 const personName = z.string().trim().min(1, "Name is required.").max(80, "Name is too long.");
-const role = z.enum(["admin", "employee"]);
+const role = z.enum(["admin", "team-leader", "employee"]);
+const floorIds = z.array(z.string().min(1).max(100)).max(200);
 
-export const createUserBody = z.strictObject({ name: personName, email, role, focus: reportKind.nullable().optional() });
+export const createUserBody = z.strictObject({
+  name: personName,
+  email,
+  role,
+  focus: reportKind.nullable().optional(),
+  allFloors: z.boolean().optional(),
+  floorIds: floorIds.optional(),
+});
 
 export const updateUserBody = z
   .strictObject({
@@ -94,8 +107,38 @@ export const updateUserBody = z
     role: role.optional(),
     focus: reportKind.nullable().optional(),
     status: z.enum(["active", "disabled"]).optional(),
+    allFloors: z.boolean().optional(),
+    floorIds: floorIds.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, "Nothing to update.");
+
+export const floorBody = z.strictObject({
+  name: z.string().trim().min(1, "Floor name is required.").max(60, "Floor name is too long."),
+});
+
+// --------------------------------------------------------------------------
+// Import / export
+// --------------------------------------------------------------------------
+
+const datasetList = z
+  .string()
+  .max(200)
+  .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+  .pipe(z.array(z.enum(DATASETS)).min(1, "Choose at least one kind of data.").max(DATASETS.length));
+
+export const exportQuery = z.strictObject({ datasets: datasetList, from: isoDate.optional(), to: isoDate.optional() });
+
+export const importQuery = z.strictObject({ dryRun: z.enum(["true", "false"]).optional() });
+
+/** The text fields next to the file in the import upload. */
+export const importFields = z.strictObject({ datasets: datasetList, overwrite: z.enum(["true", "false"]).optional() });
+
+export const scheduleBody = z.strictObject({
+  enabled: z.boolean(),
+  frequency: z.enum(SCHEDULE_FREQUENCIES),
+  datasets: z.array(z.enum(DATASETS)).min(1, "Choose at least one kind of data.").max(DATASETS.length),
+  reportRange: z.enum(["period", "all"]),
+});
 
 export const deleteUserQuery = z.strictObject({ withReports: z.enum(["true", "false"]).optional() });
 

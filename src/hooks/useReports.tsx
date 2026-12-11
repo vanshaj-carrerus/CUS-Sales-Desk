@@ -25,6 +25,8 @@ interface ReportsContextValue {
   getEmployee: (id: string) => Employee | undefined;
   submitReport: (input: NewReportInput) => Promise<Report>;
   updateReport: (report: Report) => Promise<Report>;
+  /** Admins only (the server refuses anyone else). */
+  deleteReport: (id: string) => Promise<void>;
 }
 
 const ReportsContext = createContext<ReportsContextValue | null>(null);
@@ -33,7 +35,8 @@ const ReportsContext = createContext<ReportsContextValue | null>(null);
 function keyFor(session: Session | null | undefined): string | undefined {
   if (session === undefined) return undefined;
   if (session === null) return "signed-out";
-  return `${session.role}:${session.userId}`;
+  // Floors are part of the identity: moving someone to another floor changes whose data they get.
+  return `${session.role}:${session.userId}:${session.allFloors ? "*" : session.floorIds.join(",")}`;
 }
 
 type Loaded = { key: string; failed: false; employees: Employee[]; reports: Report[] } | { key: string; failed: true };
@@ -76,7 +79,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     const map = new Map<string, Employee>();
     for (const r of reports) {
       if (r.employeeName && !known.has(r.employeeId) && !map.has(r.employeeId)) {
-        map.set(r.employeeId, { id: r.employeeId, name: r.employeeName, initials: initialsFor(r.employeeName), color: FORMER_EMPLOYEE_COLOR, focus: null, active: false, deleted: true });
+        map.set(r.employeeId, { id: r.employeeId, name: r.employeeName, initials: initialsFor(r.employeeName), color: FORMER_EMPLOYEE_COLOR, role: "employee", allFloors: false, floorIds: [], focus: null, active: false, deleted: true });
       }
     }
     return map;
@@ -96,6 +99,13 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
 
   const submitReport = useCallback(async (input: NewReportInput) => upsert(await repo.submitReport(input)), [repo, upsert]);
   const updateReport = useCallback(async (report: Report) => upsert(await repo.updateReport(report)), [repo, upsert]);
+  const deleteReport = useCallback(
+    async (id: string) => {
+      await repo.deleteReport(id);
+      setState((prev) => (!prev || prev.failed ? prev : { ...prev, reports: prev.reports.filter((r) => r.id !== id) }));
+    },
+    [repo],
+  );
 
   const value = useMemo<ReportsContextValue>(
     () => ({
@@ -105,8 +115,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       getEmployee: (id) => allEmployees.find((e) => e.id === id) ?? former.get(id),
       submitReport,
       updateReport,
+      deleteReport,
     }),
-    [loadStatus, employees, reports, allEmployees, former, submitReport, updateReport],
+    [loadStatus, employees, reports, allEmployees, former, submitReport, updateReport, deleteReport],
   );
 
   return <ReportsContext.Provider value={value}>{children}</ReportsContext.Provider>;

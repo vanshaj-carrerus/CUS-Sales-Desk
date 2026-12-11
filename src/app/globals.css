@@ -97,6 +97,17 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
+  /* Nothing should ever make the whole page wider than the screen. `clip` (unlike `hidden`) keeps sticky headers working. */
+  overflow-x: clip;
+}
+
+/* iOS zooms the page when you focus a field whose text is smaller than 16px, so on touch screens fields use 16px. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 /* ---------- Page background ----------

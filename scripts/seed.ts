@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { MOCK_EMPLOYEES, MOCK_REPORTS } from "@/data/mockReports";
 import { hashPassword } from "@/server/crypto";
 import { closeDb, getDb, reportsCollection, usersCollection } from "@/server/db";
-import { BLANK_USER, type ReportDoc, type UserDoc } from "@/server/models";
+import { BLANK_USER, COLLECTIONS, floorNameKey, type FloorDoc, type ReportDoc, type UserDoc } from "@/server/models";
 import { setupDatabase } from "@/server/schema";
 
 /**
@@ -27,6 +28,17 @@ async function main() {
 
   if (!withDemo) return;
 
+  // Everyone is on a floor, so the demo team gets one (created once, found again by name on later runs).
+  const floors = db.collection<FloorDoc>(COLLECTIONS.floors);
+  const demoFloorName = "Demo Floor";
+  await floors.updateOne(
+    { nameKey: floorNameKey(demoFloorName) },
+    { $setOnInsert: { _id: randomUUID(), name: demoFloorName, nameKey: floorNameKey(demoFloorName), createdAt: now, updatedAt: now } },
+    { upsert: true },
+  );
+  const demoFloor = await floors.findOne({ nameKey: floorNameKey(demoFloorName) });
+  if (!demoFloor) throw new Error("Couldn't create the demo floor.");
+
   let createdEmployees = 0;
   for (const e of MOCK_EMPLOYEES) {
     const doc: UserDoc = {
@@ -38,6 +50,8 @@ async function main() {
       initials: e.initials,
       color: e.color,
       role: "employee",
+      allFloors: false,
+      floorIds: [demoFloor._id],
       focus: e.focus,
       status: "active",
       passwordHash: await hashPassword(demoPassword!),

@@ -27,29 +27,30 @@ export function TrendChart({ kind, points }: { kind: ReportKind; points: DayPoin
         title="Daily trend"
         description="Team totals per working day."
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
             <SegmentedControl
               label="Metric group"
               value={mode.id}
               options={modes.map((m) => ({ value: m.id, label: m.label }))}
               onChange={setModeId}
+              className="min-w-0 flex-1 sm:flex-none"
             />
             <button
               type="button"
               aria-pressed={asTable}
               onClick={() => setAsTable((v) => !v)}
-              className="h-9 rounded-lg border border-line px-3 text-xs font-medium text-ink-muted transition hover:bg-hover hover:text-ink"
+              className="h-9 shrink-0 rounded-lg border border-line px-3 text-xs font-medium text-ink-muted transition hover:bg-hover hover:text-ink"
             >
               {asTable ? "Chart" : "Table"}
             </button>
           </div>
         }
       />
-      <div className="px-3 pt-4 pb-4 sm:px-5">
+      <div className="px-2 pt-4 pb-4 sm:px-5">
         {points.length === 0 ? (
           <p className="py-16 text-center text-sm text-ink-muted">No reports in this range.</p>
         ) : asTable ? (
-          <div className="max-h-96 overflow-auto rounded-lg border border-line">
+          <div className="mx-1 max-h-96 overflow-auto rounded-lg border border-line sm:mx-0">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-surface text-ink-faint">
                 <tr>
@@ -76,9 +77,9 @@ export function TrendChart({ kind, points }: { kind: ReportKind; points: DayPoin
             </table>
           </div>
         ) : (
-          <div className="h-96" role="img" aria-label={`Area chart of ${mode.series.map((s) => s.name).join(", ")} per day`}>
+          <div className="h-72 sm:h-96" role="img" aria-label={`Area chart of ${mode.series.map((s) => s.name).join(", ")} per day`}>
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -4 }}>
+              <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -4 }}>
                 <defs>
                   {mode.series.map((s) => (
                     <linearGradient key={s.id} id={`fill-${s.id}`} x1="0" y1="0" x2="0" y2="1">

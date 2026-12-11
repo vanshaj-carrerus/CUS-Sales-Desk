@@ -30,14 +30,14 @@ export function KpiCard({ label, icon: Icon, value, detail, delta, deltaUnit, de
 
   return (
     <Card className="stagger-in p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-lg hover:shadow-black/10" style={stagger(index)}>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-ink-muted">{label}</p>
-        <span className="flex size-8 items-center justify-center rounded-lg bg-accent/12 text-accent">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-sm text-ink-muted">{label}</p>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent">
           <Icon className="size-4" />
         </span>
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
-        <p className="text-3xl font-semibold tracking-tight text-ink tabular-nums">
+        <p className="min-w-0 text-3xl font-semibold tracking-tight text-ink tabular-nums">
           <CountUp value={value} />
         </p>
         {spark ? <Sparkline values={spark} color={sparkColor} /> : null}

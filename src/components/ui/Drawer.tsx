@@ -44,22 +44,22 @@ export function Drawer({ open, title, subtitle, onClose, children, footer }: Dra
         tabIndex={-1}
         className="drawer-in absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-line bg-surface shadow-2xl outline-none"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold tracking-tight text-ink">{title}</h2>
-            {subtitle ? <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-0.5 text-sm break-words text-ink-muted">{subtitle}</p> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-hover hover:text-ink"
+            className="shrink-0 rounded-lg p-2 text-ink-muted transition hover:bg-hover hover:text-ink sm:p-1.5"
           >
             <X className="size-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5">{children}</div>
-        {footer ? <div className="border-t border-line bg-surface px-6 py-4">{footer}</div> : null}
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">{children}</div>
+        {footer ? <div className="border-t border-line bg-surface px-4 py-4 sm:px-6">{footer}</div> : null}
       </div>
     </div>
   );

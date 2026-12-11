@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { isManager } from "@/lib/permissions";
 import type { Session } from "@/types/sales";
 import { signToken, verifyToken } from "./crypto";
 import { ApiError } from "./http";
@@ -57,7 +58,7 @@ function isPayload(value: unknown): value is TokenPayload {
     typeof v.sub === "string" &&
     typeof v.ver === "number" &&
     typeof v.exp === "number" &&
-    (v.role === "admin" || v.role === "employee")
+    (v.role === "admin" || v.role === "team-leader" || v.role === "employee")
   );
 }
 
@@ -70,6 +71,13 @@ export async function requireSession(): Promise<Session> {
 export async function requireAdmin(): Promise<Session> {
   const session = await requireSession();
   if (session.role !== "admin") throw new ApiError(403, "Only admins can do this.");
+  return session;
+}
+
+/** Admins and team leaders: the people who look after others. What they may do to whom is checked per person. */
+export async function requireManager(): Promise<Session> {
+  const session = await requireSession();
+  if (!isManager(session.role)) throw new ApiError(403, "Only admins and team leaders can do this.");
   return session;
 }
 

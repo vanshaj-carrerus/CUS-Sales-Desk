@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { PageHeader, SegmentedControl, stagger } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
+import { useFloorFilter, useFloors } from "@/hooks/useFloors";
 import { useReports } from "@/hooks/useReports";
 import { useToday } from "@/hooks/useSession";
 import { useTheme } from "@/hooks/useTheme";
@@ -24,6 +25,7 @@ import type { ReportKind } from "@/types/sales";
 import { BreakdownCard } from "./BreakdownCard";
 import { EmployeeComparisonChart } from "./EmployeeComparisonChart";
 import { EmployeeLeaderboard } from "./EmployeeLeaderboard";
+import { FloorBreakdown } from "./FloorBreakdown";
 import { KpiCard } from "./KpiCard";
 import { SubmissionTracker } from "./SubmissionTracker";
 import { TrendChart } from "./TrendChart";
@@ -38,7 +40,10 @@ const RANGE_OPTIONS = [
 ];
 
 export function DashboardPage() {
-  const { reports, employees, loadStatus } = useReports();
+  const { reports: allReports, employees: allEmployees, loadStatus } = useReports();
+  const floor = useFloorFilter(allEmployees, allReports);
+  const { reports, employees } = floor;
+  const { floors } = useFloors();
   const today = useToday();
   const { theme } = useTheme();
   const colors = chartColors(theme);
@@ -69,9 +74,15 @@ export function DashboardPage() {
       series: dailySeries(scoped, period),
       // The comparison table and chart always show everyone in the period, regardless of the filter.
       stats: employeeBreakdown(inRange(ofKind, period), employees),
+      // One row per floor (people on several floors count towards each), for the "By floor" card.
+      floorStats: floors.map((f) => {
+        const ids = new Set(employees.filter((e) => e.floorIds.includes(f.id)).map((e) => e.id));
+        const mine = inRange(ofKind, period).filter((r) => ids.has(r.employeeId));
+        return { id: f.id, name: f.name, reporters: new Set(mine.map((r) => r.employeeId)).size, days: mine.length, values: sumReports(mine) };
+      }),
       submittedToday: submittedOn(reports, kind, today),
     };
-  }, [reports, employees, kind, days, employeeId, today]);
+  }, [reports, employees, floors, kind, days, employeeId, today]);
 
   const vsLabel = `vs prev. ${days}d`;
 
@@ -81,7 +92,7 @@ export function DashboardPage() {
         title="Dashboard"
         description={`${formatShort(view.period.from)} – ${formatMedium(view.period.to)}`}
         actions={
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-end">
             <SegmentedControl
               label="Report type"
               value={kind}
@@ -92,10 +103,23 @@ export function DashboardPage() {
               }}
             />
             <SegmentedControl label="Date range" value={days} options={RANGE_OPTIONS} onChange={setDays} />
+            {floor.show ? (
+              <Select
+                label="Floor"
+                hideLabel
+                className="sm:w-44"
+                value={floor.floorId}
+                onChange={(e) => {
+                  floor.setFloorId(e.target.value);
+                  setEmployeeId("all");
+                }}
+                options={floor.options}
+              />
+            ) : null}
             <Select
               label="Sales person"
               hideLabel
-              className="w-44"
+              className="sm:w-44"
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
               options={[{ value: "all", label: "All employees" }, ...kindEmployees.map((e) => ({ value: e.id, label: e.name }))]}
@@ -105,14 +129,14 @@ export function DashboardPage() {
       />
 
       {loadStatus === "loading" ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3" aria-busy>
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="h-40 skeleton rounded-2xl" />
           ))}
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {KPI_SPECS[kind].map((spec, i) => {
               const cur = spec.metric(view.cur);
               const pre = spec.metric(view.pre);
@@ -136,11 +160,11 @@ export function DashboardPage() {
             })}
           </div>
 
-          <div className="stagger-in grid gap-4 xl:grid-cols-3" style={stagger(KPI_SPECS[kind].length)}>
-            <div className="xl:col-span-2">
+          <div className="stagger-in grid grid-cols-1 gap-4 xl:grid-cols-3" style={stagger(KPI_SPECS[kind].length)}>
+            <div className="min-w-0 xl:col-span-2">
               <TrendChart key={kind} kind={kind} points={view.series} />
             </div>
-            <div className="grid gap-4">
+            <div className="grid min-w-0 grid-cols-1 gap-4">
               <BreakdownCard kind={kind} totals={view.cur} />
               <SubmissionTracker
                 date={today}
@@ -151,11 +175,17 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="stagger-in" style={stagger(KPI_SPECS[kind].length + 1)}>
+          {floor.show && floor.floorId === "all" ? (
+            <div className="stagger-in min-w-0" style={stagger(KPI_SPECS[kind].length + 1)}>
+              <FloorBreakdown kind={kind} stats={view.floorStats} selectedId={floor.floorId} onSelect={(id) => { floor.setFloorId(id); setEmployeeId("all"); }} />
+            </div>
+          ) : null}
+
+          <div className="stagger-in min-w-0" style={stagger(KPI_SPECS[kind].length + 1)}>
             <EmployeeComparisonChart kind={kind} stats={view.stats} selectedId={employeeId} />
           </div>
 
-          <div className="stagger-in" style={stagger(KPI_SPECS[kind].length + 2)}>
+          <div className="stagger-in min-w-0" style={stagger(KPI_SPECS[kind].length + 2)}>
             <EmployeeLeaderboard kind={kind} stats={view.stats} selectedId={employeeId} />
           </div>
         </div>

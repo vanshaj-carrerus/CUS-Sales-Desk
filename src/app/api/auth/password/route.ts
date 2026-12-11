@@ -6,7 +6,7 @@ import { changePasswordBody } from "@/server/validation";
 /** POST { currentPassword, newPassword }: change your own password. Other devices are signed out; this one stays in. */
 export const POST = route(async (request) => {
   const session = await requireSession();
-  if (session.owner) throw new ApiError(400, "The owner password is set in the server environment (OWNER_PASSWORD).");
+  if (session.owner) throw new ApiError(400, "Your password can't be changed from here.");
   const body = await readJson(request, changePasswordBody);
   const user = await changePassword(session.userId, body.currentPassword, body.newPassword);
   await startSession(user);
