@@ -4,17 +4,21 @@ import { useMemo, useState } from "react";
 import { FilterX } from "lucide-react";
 import { Button, Card, PageHeader, SegmentedControl, cn } from "@/components/ui/primitives";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { SearchInput } from "@/components/ui/SearchInput";
 import { Select } from "@/components/ui/Select";
-import { useFloorFilter } from "@/hooks/useFloors";
+import { useFloorFilter, useFloorLabel } from "@/hooks/useFloors";
 import { useReports } from "@/hooks/useReports";
 import { useSession, useToday } from "@/hooks/useSession";
+import { isIsoDate, matchesSearch, useUrlParams, useUrlText } from "@/hooks/useUrlState";
 import { inRange, reportsOfKind } from "@/lib/analytics";
 import { addDays } from "@/lib/dates";
-import { KIND_META, REPORT_KINDS } from "@/lib/reportConfig";
+import type { ExportTable } from "@/lib/exportTable";
+import { COLUMNS, KIND_META, REPORT_KINDS } from "@/lib/reportConfig";
 import { sumReports, toRows } from "@/lib/rollups";
 import type { DateRange, Granularity, ReportKind } from "@/types/sales";
 import { EditReportDrawer } from "./EditReportDrawer";
-import { RollupTable } from "./RollupTable";
+import { ExportReportButton } from "./ExportReportButton";
+import { RollupTable, RowsPerPageSelect } from "./RollupTable";
 
 const GRANULARITIES: ReadonlyArray<{ value: Granularity; label: string }> = [
   { value: "daily", label: "Daily" },
@@ -41,22 +45,89 @@ export function AdminReportsPage() {
   const isAdmin = session?.role === "admin";
   const today = useToday();
   const presets = useMemo(() => buildPresets(today), [today]);
-  const [kind, setKind] = useState<ReportKind>("calling");
-  const [granularity, setGranularity] = useState<Granularity>("daily");
-  const [range, setRange] = useState<DateRange>(() => presets[DEFAULT_PRESET].range);
-  const [employeeId, setEmployeeId] = useState("all");
+  // The filters live in the URL (?type=…&period=…&from=…&to=…&employee=…&floor=…), so a refresh keeps them and the
+  // link shows the same data to anyone with access. No from/to means the default range; "any" means no limit.
+  const url = useUrlParams();
+  const rawKind = url.get("type");
+  const kind: ReportKind = REPORT_KINDS.find((k) => k === rawKind) ?? "calling";
+  const rawPeriod = url.get("period");
+  const granularity: Granularity = GRANULARITIES.find((g) => g.value === rawPeriod)?.value ?? "daily";
+  const readDate = (key: string, fallback: string | null): string | null => {
+    const raw = url.get(key);
+    return raw === "any" ? null : isIsoDate(raw) ? raw : fallback;
+  };
+  const rangeFrom = readDate("from", presets[DEFAULT_PRESET].range.from);
+  const rangeTo = readDate("to", presets[DEFAULT_PRESET].range.to);
+  const range: DateRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
+  const rawEmployee = url.get("employee") ?? "all";
+  const employeeId = employees.some((e) => e.id === rawEmployee) ? rawEmployee : "all";
+  const setKind = (k: ReportKind) => url.set({ type: k === "calling" ? null : k });
+  const setGranularity = (g: Granularity) => url.set({ period: g === "daily" ? null : g });
+  const setEmployeeId = (id: string) => url.set({ employee: id === "all" ? null : id });
+  const setRange = (r: DateRange) => {
+    const def = presets[DEFAULT_PRESET].range;
+    const enc = (v: string | null, d: string | null) => (v === d ? null : (v ?? "any"));
+    url.set({ from: enc(r.from, def.from), to: enc(r.to, def.to) });
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Search by name or email; kept in the URL (?q=…) like the other filters.
+  const [search, setSearch] = useUrlText("q");
+  const floorLabel = useFloorLabel();
 
   const filtered = useMemo(
     () =>
-      inRange(reportsOfKind(reports, kind), range).filter((r) => employeeId === "all" || r.employeeId === employeeId),
-    [reports, kind, range, employeeId],
+      inRange(reportsOfKind(reports, kind), range)
+        .filter((r) => employeeId === "all" || r.employeeId === employeeId)
+        .filter((r) => {
+          const person = getEmployee(r.employeeId);
+          return matchesSearch(search, person?.name ?? r.employeeName, person?.email);
+        }),
+    [reports, kind, range, employeeId, search, getEmployee],
   );
   const rows = useMemo(() => toRows(filtered, granularity, employees.map((e) => e.id)), [filtered, granularity, employees]);
   const totals = useMemo(() => sumReports(filtered), [filtered]);
 
   const activePreset = presets.find((p) => p.range.from === range.from && p.range.to === range.to);
-  const isFiltered = employeeId !== "all" || floor.floorId !== "all" || range.from !== presets[DEFAULT_PRESET].range.from || range.to !== presets[DEFAULT_PRESET].range.to;
+  const isFiltered = search.trim() !== "" || employeeId !== "all" || floor.floorId !== "all" || range.from !== presets[DEFAULT_PRESET].range.from || range.to !== presets[DEFAULT_PRESET].range.to;
+
+  // The table behind the Export button: every row matching the filters (not just the visible page), in the table's default order.
+  const buildExport = (): ExportTable => {
+    const columns = COLUMNS[kind];
+    const daily = granularity === "daily";
+    const periodKey = (key: string) => (granularity === "monthly" ? key.slice(0, 7) : key);
+    const headers = [
+      daily ? "Date" : granularity === "weekly" ? "Week starting" : "Month",
+      "Sales person",
+      "Email",
+      ...(floorLabel ? ["Floors"] : []),
+      ...(daily ? [] : ["Days"]),
+      ...columns.map((c) => c.label),
+    ];
+    const lead = headers.length - columns.length;
+    return {
+      sheetName: `${KIND_META[kind].label} ${granularity}`,
+      headers,
+      rows: rows.map((row) => {
+        const person = getEmployee(row.employeeId);
+        return [
+          periodKey(row.key),
+          person?.name ?? row.employeeId,
+          person?.email ?? "",
+          ...(floorLabel ? [person && !person.deleted ? floorLabel(person) : ""] : []),
+          ...(daily ? [] : [row.days]),
+          ...columns.map((c) => row.totals[c.id] ?? 0),
+        ];
+      }),
+      moneyColumns: columns.flatMap((c, i) => (c.money ? [lead + i] : [])),
+      totals: [
+        `Total (${rows.length} rows)`,
+        ...Array<string>(lead - 1 - (daily ? 0 : 1)).fill(""),
+        ...(daily ? [] : [rows.reduce((sum, r) => sum + r.days, 0)]),
+        ...columns.map((c) => totals[c.id] ?? 0),
+      ],
+    };
+  };
+  const exportName = `${kind === "calling" ? "calling" : "lead-generation"}-reports-${granularity}-${range.from ?? "start"}-to-${range.to ?? "latest"}`;
 
   return (
     <>
@@ -67,10 +138,16 @@ export function AdminReportsPage() {
             ? "Everyone's submissions on your floors. Switch between daily, weekly and monthly totals, and edit or delete daily entries."
             : "Your floors' submissions. Switch between daily, weekly and monthly totals."
         }
-        actions={<SegmentedControl label="Report type" value={kind} options={KIND_OPTIONS} onChange={setKind} className="w-full sm:w-auto" />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportReportButton build={buildExport} filename={exportName} disabled={loadStatus === "loading" || rows.length === 0} />
+            <SegmentedControl label="Report type" value={kind} options={KIND_OPTIONS} onChange={setKind} className="w-full sm:w-auto" />
+          </div>
+        }
       />
 
       <Card className="mb-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Date range presets">
           {presets.map((p) => (
             <button
@@ -89,6 +166,8 @@ export function AdminReportsPage() {
             </button>
           ))}
         </div>
+        <SearchInput label="Search reports by name or email" placeholder="Search name or email…" value={search} onChange={setSearch} className="w-full sm:w-72" />
+        </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {floor.show ? (
             <Select
@@ -103,11 +182,11 @@ export function AdminReportsPage() {
           ) : null}
           <div>
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">From</span>
-            <DatePicker label="From" value={range.from} max={range.to ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange((r) => ({ ...r, from: d }))} />
+            <DatePicker label="From" value={range.from} max={range.to ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange({ ...range, from: d })} />
           </div>
           <div>
             <span className="mb-1.5 block text-xs font-medium text-ink-muted">To</span>
-            <DatePicker label="To" value={range.to} min={range.from ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange((r) => ({ ...r, to: d }))} />
+            <DatePicker label="To" value={range.to} min={range.from ?? undefined} clearable placeholder="Any date" onChange={(d) => setRange({ ...range, to: d })} />
           </div>
           <Select
             label="Sales person"
@@ -123,6 +202,7 @@ export function AdminReportsPage() {
                 setRange(presets[DEFAULT_PRESET].range);
                 setEmployeeId("all");
                 floor.setFloorId("all");
+                setSearch("");
               }}
             >
               <FilterX className="size-4" /> Reset
@@ -136,7 +216,10 @@ export function AdminReportsPage() {
           <p className="text-sm text-ink-muted">
             <span className="font-semibold text-ink tabular-nums">{filtered.length}</span> daily reports in view
           </p>
-          <SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} className="w-full sm:w-auto" />
+          <div className="flex flex-wrap items-center gap-2">
+            <RowsPerPageSelect pageSize={30} label="Rows per page (top)" />
+            <SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} className="w-full sm:w-auto" />
+          </div>
         </div>
         {granularity !== "daily" ? (
           <p className="border-t border-line bg-accent/5 px-4 py-2 text-xs text-ink-muted sm:px-5">
@@ -162,7 +245,7 @@ export function AdminReportsPage() {
             totals={totals}
             pageSize={30}
             emptyTitle="No reports match these filters"
-            emptyDescription="Try a wider date range or a different employee."
+            emptyDescription="Try a wider date range, a different employee or a different search."
           />
         )}
       </Card>

@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MailPlus, Pencil, Power, RotateCw, Trash2, UserPlus } from "lucide-react";
+import { FilterX, MailPlus, Pencil, Power, RotateCw, Trash2, UserPlus } from "lucide-react";
 import { Avatar, Button, Card, CardHeader, EmptyState, IconButton, PageHeader, STACK_LABEL, cn, stagger } from "@/components/ui/primitives";
+import { SearchInput } from "@/components/ui/SearchInput";
+import { Select } from "@/components/ui/Select";
 import { useFloors } from "@/hooks/useFloors";
 import { useSession } from "@/hooks/useSession";
 import { useToast } from "@/hooks/useToast";
+import { matchesSearch, useUrlState, useUrlText } from "@/hooks/useUrlState";
 import { formatDateTime } from "@/lib/dates";
-import { ROLE_LABEL, canManagePerson, personOf } from "@/lib/permissions";
+import { ROLES, ROLE_LABEL, canManagePerson, personOf } from "@/lib/permissions";
 import { KIND_META } from "@/lib/reportConfig";
 import { usersApi, type UserMutation } from "@/lib/reportsRepository";
 import type { UserAccount, UserStatus } from "@/types/sales";
@@ -38,6 +41,30 @@ export function UsersPage() {
   const [editing, setEditing] = useState<UserAccount | null>(null);
   const [deleting, setDeleting] = useState<UserAccount | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+
+  // Search and filters live in the URL (?q=…&role=…&status=…&floor=…), like the filters on the report pages.
+  const [search, setSearch] = useUrlText("q");
+  const [roleFilter, setRoleFilter] = useUrlState<string>("role", "all");
+  const [statusFilter, setStatusFilter] = useUrlState<string>("status", "all");
+  const [floorFilter, setFloorFilter] = useUrlState<string>("floor", "all");
+  const filtering = search.trim() !== "" || roleFilter !== "all" || statusFilter !== "all" || floorFilter !== "all";
+  const shown = useMemo(
+    () =>
+      (users ?? []).filter(
+        (u) =>
+          matchesSearch(search, u.name, u.email) &&
+          (roleFilter === "all" || u.role === roleFilter) &&
+          (statusFilter === "all" || u.status === statusFilter) &&
+          (floorFilter === "all" || u.allFloors || u.floorIds.includes(floorFilter)),
+      ),
+    [users, search, roleFilter, statusFilter, floorFilter],
+  );
+  const resetFilters = () => {
+    setSearch("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+    setFloorFilter("all");
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +129,40 @@ export function UsersPage() {
       />
 
       <Card className="overflow-hidden">
-        <CardHeader title="Accounts" description={users ? `${users.length} in total` : undefined} />
+        <CardHeader title="Accounts" description={users ? (filtering ? `${shown.length} of ${users.length} shown` : `${users.length} in total`) : undefined} />
+        {users && users.length > 0 ? (
+          <div className="mt-4 grid grid-cols-1 gap-3 px-5 sm:grid-cols-2 lg:grid-cols-5">
+            <SearchInput label="Search users by name or email" placeholder="Search name or email…" value={search} onChange={setSearch} className="sm:col-span-2" />
+            <Select
+              label="Role"
+              hideLabel
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              options={[{ value: "all", label: "All roles" }, ...ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))]}
+            />
+            <Select
+              label="Status"
+              hideLabel
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={[{ value: "all", label: "All statuses" }, ...(Object.keys(STATUS_STYLE) as UserStatus[]).map((s) => ({ value: s, label: STATUS_STYLE[s].label }))]}
+            />
+            {floors.length > 1 ? (
+              <Select
+                label="Floor"
+                hideLabel
+                value={floorFilter}
+                onChange={(e) => setFloorFilter(e.target.value)}
+                options={[{ value: "all", label: "All floors" }, ...floors.map((f) => ({ value: f.id, label: f.name }))]}
+              />
+            ) : null}
+            {filtering ? (
+              <Button onClick={resetFilters}>
+                <FilterX className="size-4" /> Reset
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="mt-4">
           {loadError ? (
             <EmptyState title="Couldn't load users" description={loadError} />
@@ -114,6 +174,8 @@ export function UsersPage() {
             </div>
           ) : users.length === 0 ? (
             <EmptyState title="No users yet" description="Invite your first teammate to get started." />
+          ) : shown.length === 0 ? (
+            <EmptyState title="No users match" description="Try a different search, or reset the filters to see everyone." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm max-md:block md:min-w-[900px]">
@@ -128,7 +190,7 @@ export function UsersPage() {
                   </tr>
                 </thead>
                 <tbody className="max-md:block max-md:border-t max-md:border-line">
-                  {users.map((u, i) => {
+                  {shown.map((u, i) => {
                     const isSelf = u.id === session?.userId;
                     const status = STATUS_STYLE[u.status];
                     const busy = pending === u.id;

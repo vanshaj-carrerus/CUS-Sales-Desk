@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSession } from "@/hooks/useSession";
+import { useUrlState } from "@/hooks/useUrlState";
 import { floorsApi } from "@/lib/reportsRepository";
 import type { Employee, Floor, Report, Session } from "@/types/sales";
 
@@ -83,7 +84,8 @@ export function useFloors(): FloorsContextValue {
 export function useFloorFilter(employees: Employee[], reports: Report[]) {
   const { session } = useSession();
   const { floors } = useFloors();
-  const [chosen, setChosen] = useState("all");
+  // Kept in the URL (?floor=…) so the choice survives a refresh and can be shared.
+  const [chosen, setChosen] = useUrlState<string>("floor", "all");
   // A floor that has since gone away counts as "all".
   const floorId = floors.some((f) => f.id === chosen) ? chosen : "all";
 

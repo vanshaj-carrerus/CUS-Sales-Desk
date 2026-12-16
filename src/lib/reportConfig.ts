@@ -86,17 +86,14 @@ export const autoTotalGeneration = (m: Pick<LeadGenMetrics, "linkedinLeads" | "r
 
 export type FieldErrors<M> = Partial<Record<keyof M, string>>;
 
-/** Only enforced on submit (`strict`). The numbers aren't cross-checked: people report what they did. */
-export function validateCalling(m: CallingMetrics, strict: boolean): FieldErrors<CallingMetrics> {
-  const errors: FieldErrors<CallingMetrics> = {};
-  if (strict && m.calls === 0) errors.calls = "Enter the number of calls made.";
-  return errors;
+/** Nothing is required: an all-zero report is valid. The numbers aren't cross-checked: people report what they did. */
+export function validateCalling(_m: CallingMetrics, _strict: boolean): FieldErrors<CallingMetrics> {
+  return {};
 }
 
-export function validateLead(m: LeadGenMetrics, strict: boolean): FieldErrors<LeadGenMetrics> {
-  const errors: FieldErrors<LeadGenMetrics> = {};
-  if (strict && m.creditsUsed === 0) errors.creditsUsed = "Enter the number of credits used.";
-  return errors;
+/** Credits used may be 0 (or any value): nothing is required on the lead generation report. */
+export function validateLead(_m: LeadGenMetrics, _strict: boolean): FieldErrors<LeadGenMetrics> {
+  return {};
 }
 
 /** Table / roll-up columns, in sheet order. */

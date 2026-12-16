@@ -55,6 +55,8 @@ export interface UserAccount {
 export interface Employee {
   id: string;
   name: string;
+  /** Only used to find people by email in search boxes. Missing for people whose account is gone. */
+  email?: string;
   initials: string;
   /** Avatar background colour (hex). */
   color: string;

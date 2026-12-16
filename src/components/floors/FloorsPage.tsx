@@ -116,7 +116,7 @@ export function FloorsPage() {
                         </IconButton>
                       </div>
                     </div>
-                    <div id={usersPanelId} hidden={!expanded} className="border-t border-line/40 bg-canvas/20 px-4 py-3 sm:pl-[4.25rem] sm:pr-5">
+                    <div id={usersPanelId} hidden={!expanded} className="border-t border-line/40 bg-canvas/20 px-4 py-3 sm:pl-17 sm:pr-5">
                       {usersError ? (
                         <p role="alert" className="text-sm text-danger">Couldn&apos;t load users: {usersError}</p>
                       ) : users === null ? (

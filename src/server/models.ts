@@ -161,6 +161,7 @@ export function toEmployee(doc: UserDoc): Employee {
   return {
     id: doc._id,
     name: doc.name,
+    email: doc.email,
     initials: doc.initials,
     color: doc.color,
     role: doc.role,

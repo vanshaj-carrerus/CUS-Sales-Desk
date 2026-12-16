@@ -1,9 +1,11 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { Pencil } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Pencil, Trash2 } from "lucide-react";
 import { Avatar, Button, DeletedBadge, EmptyState, STACK_LABEL, cn, stagger } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 import { useFloorLabel } from "@/hooks/useFloors";
+import { useUrlParams, useUrlState } from "@/hooks/useUrlState";
 import { COLUMNS, formatMetric } from "@/lib/reportConfig";
 import type { RollupRow } from "@/lib/rollups";
 import type { Employee, Granularity, MetricValues, ReportKind } from "@/types/sales";
@@ -15,14 +17,36 @@ interface RollupTableProps {
   getEmployee: (id: string) => Employee | undefined;
   /** Admin view: one header row per day / week / month, employees listed beneath (like the team sheets). */
   grouped?: boolean;
-  /** Only passed for admins; shows an edit button on daily rows. */
+  /** Shows an edit button on daily rows. */
   onEdit?: (reportId: string) => void;
+  /** Shows a delete button on daily rows. */
+  onDelete?: (reportId: string) => void;
   /** Footer totals row. */
   totals?: MetricValues;
   pageSize?: number;
   emptyTitle?: string;
   emptyDescription?: string;
   highlightKey?: string | null;
+}
+
+const ROW_OPTIONS = ["10", "30", "50", "100", "all"] as const;
+const rowOptions = (pageSize: number) =>
+  [...new Set([...ROW_OPTIONS.filter((o) => o !== "all"), String(pageSize)])]
+    .sort((a, b) => Number(a) - Number(b))
+    .concat("all")
+    .map((v) => ({ value: v, label: v === "all" ? "All rows" : `${v} rows` }));
+
+/** How many rows to show, kept in the URL (?rows=50 or ?rows=all) so it survives a refresh. */
+function useRowsPerPage(pageSize: number): [string, (value: string) => void] {
+  const [param, setParam] = useUrlState<string>("rows", String(pageSize));
+  const size = rowOptions(pageSize).some((o) => o.value === param) ? param : String(pageSize);
+  return [size, setParam];
+}
+
+/** The rows-per-page dropdown. Every copy on a page shares the one URL value, so they always agree. */
+export function RowsPerPageSelect({ pageSize, label = "Rows per page" }: { pageSize: number; label?: string }) {
+  const [size, setSize] = useRowsPerPage(pageSize);
+  return <Select label={label} hideLabel className="w-32" value={size} onChange={(e) => setSize(e.target.value)} options={rowOptions(pageSize)} />;
 }
 
 const cell = (value: number, money?: boolean) => (money && value === 0 ? "–" : formatMetric(value, money));
@@ -34,22 +58,78 @@ export function RollupTable({
   getEmployee,
   grouped = false,
   onEdit,
+  onDelete,
   totals,
   pageSize = 15,
   emptyTitle = "No reports yet",
   emptyDescription = "Nothing matches this view.",
   highlightKey,
 }: RollupTableProps) {
-  const [visible, setVisible] = useState(pageSize);
+  // How many rows to show lives in the URL (?rows=50 or ?rows=all) so it survives a refresh.
+  const [size] = useRowsPerPage(pageSize);
+  // "Show more" adds on top of the chosen size; picking another size starts over.
+  const [extra, setExtra] = useState({ size, count: 0 });
+  const more = extra.size === size ? extra.count : 0;
+  const visible = size === "all" ? Number.POSITIVE_INFINITY : Number(size) + more;
   const floorLabel = useFloorLabel();
   const columns = COLUMNS[kind];
   const showEmployee = grouped;
   const showDays = granularity !== "daily";
-  const colSpan = columns.length + 1 + (showEmployee ? 0 : 1) + (showDays ? 1 : 0) + (onEdit ? 1 : 0);
+  const firstKey = showEmployee ? "person" : "date";
+
+  // Click a column heading to sort by it: first click one way, second click the other way, third click clears it.
+  // The sort lives in the URL (?sort=calls&dir=desc). On the grouped admin view, rows are sorted within each day,
+  // week or month; the days themselves stay newest first.
+  const url = useUrlParams();
+  const sortable = [firstKey, ...(showDays ? ["days"] : []), ...columns.map((c) => c.id)];
+  const rawSort = url.get("sort");
+  const sortKey = rawSort && sortable.includes(rawSort) ? rawSort : "";
+  const sortDir: "asc" | "desc" = url.get("dir") === "asc" ? "asc" : "desc";
+  const firstDir = (key: string) => (key === "person" || key === "date" ? "asc" : "desc");
+  const toggleSort = (key: string) => {
+    if (sortKey !== key) url.set({ sort: key, dir: firstDir(key) });
+    else if (sortDir === firstDir(key)) url.set({ sort: key, dir: sortDir === "asc" ? "desc" : "asc" });
+    else url.set({ sort: null, dir: null });
+  };
+  const sortedRows = useMemo(() => {
+    if (!sortKey) return rows;
+    const valueOf = (row: RollupRow): string | number =>
+      sortKey === "person" ? (getEmployee(row.employeeId)?.name ?? row.employeeId).toLowerCase() : sortKey === "date" ? row.key : sortKey === "days" ? row.days : (row.totals[sortKey] ?? 0);
+    const factor = sortDir === "asc" ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      if (grouped && a.key !== b.key) return b.key.localeCompare(a.key);
+      const x = valueOf(a);
+      const y = valueOf(b);
+      return (typeof x === "string" && typeof y === "string" ? x.localeCompare(y) : Number(x) - Number(y)) * factor;
+    });
+  }, [rows, sortKey, sortDir, grouped, getEmployee]);
+  const sortHeader = (key: string, label: string, align: "left" | "right", title?: string) => {
+    const active = sortKey === key;
+    const Icon = !active ? ChevronsUpDown : sortDir === "asc" ? ArrowUp : ArrowDown;
+    return (
+      <th
+        key={key}
+        scope="col"
+        aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+        className={cn("font-medium whitespace-nowrap", align === "right" ? "px-3 py-2.5 text-right" : "px-5 py-2.5")}
+        title={title}
+      >
+        <button
+          type="button"
+          onClick={() => toggleSort(key)}
+          className={cn("inline-flex items-center gap-1 rounded transition hover:text-ink focus-visible:outline-2 focus-visible:outline-accent", active && "text-ink")}
+        >
+          {label}
+          <Icon className={cn("size-3", !active && "opacity-40")} aria-hidden />
+        </button>
+      </th>
+    );
+  };
+  const colSpan = columns.length + 1 + (showEmployee ? 0 : 1) + (showDays ? 1 : 0) + (onEdit || onDelete ? 1 : 0);
 
   if (rows.length === 0) return <EmptyState title={emptyTitle} description={emptyDescription} />;
 
-  const shown = rows.slice(0, visible);
+  const shown = sortedRows.slice(0, visible);
 
   return (
     <>
@@ -57,14 +137,10 @@ export function RollupTable({
         <table className="w-full text-left text-sm max-md:block md:min-w-[720px]">
           <thead className="max-md:sr-only">
             <tr className="border-y border-line text-xs text-ink-faint">
-              <th className="px-5 py-2.5 font-medium">{showEmployee ? "Sales person" : granularity === "daily" ? "Date" : granularity === "weekly" ? "Week" : "Month"}</th>
-              {showDays ? <th className="px-3 py-2.5 text-right font-medium">Days</th> : null}
-              {columns.map((c) => (
-                <th key={c.id} className="px-3 py-2.5 text-right font-medium whitespace-nowrap" title={c.label}>
-                  {c.short}
-                </th>
-              ))}
-              {onEdit ? <th className="w-16 px-3 py-2.5" /> : null}
+              {sortHeader(firstKey, showEmployee ? "Sales person" : granularity === "daily" ? "Date" : granularity === "weekly" ? "Week" : "Month", "left")}
+              {showDays ? sortHeader("days", "Days", "right") : null}
+              {columns.map((c) => sortHeader(c.id, c.short, "right", c.label))}
+              {onEdit || onDelete ? <th className={cn("px-3 py-2.5", onEdit && onDelete ? "w-24" : "w-16")} /> : null}
             </tr>
           </thead>
           <tbody className="max-md:block max-md:border-t max-md:border-line">
@@ -111,9 +187,9 @@ export function RollupTable({
                         {cell(row.totals[c.id] ?? 0, c.money)}
                       </td>
                     ))}
-                    {onEdit ? (
-                      <td className="px-3 py-2.5 text-right max-md:absolute max-md:top-2 max-md:right-2 max-md:p-0">
-                        {row.reportId ? (
+                    {onEdit || onDelete ? (
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap max-md:absolute max-md:top-2 max-md:right-2 max-md:p-0">
+                        {row.reportId && onEdit ? (
                           <button
                             type="button"
                             onClick={() => row.reportId && onEdit(row.reportId)}
@@ -121,6 +197,16 @@ export function RollupTable({
                             className="rounded-md p-1.5 text-ink-faint transition hover:bg-hover hover:text-ink max-md:p-2"
                           >
                             <Pencil className="size-4" />
+                          </button>
+                        ) : null}
+                        {row.reportId && onDelete ? (
+                          <button
+                            type="button"
+                            onClick={() => row.reportId && onDelete(row.reportId)}
+                            aria-label={`Delete ${employee?.name ?? "employee"}'s report for ${row.label}`}
+                            className="rounded-md p-1.5 text-ink-faint transition hover:bg-danger/10 hover:text-danger max-md:p-2"
+                          >
+                            <Trash2 className="size-4" />
                           </button>
                         ) : null}
                       </td>
@@ -144,7 +230,7 @@ export function RollupTable({
                     {formatMetric(totals[c.id] ?? 0, c.money)}
                   </td>
                 ))}
-                {onEdit ? <td className="max-md:hidden" /> : null}
+                {onEdit || onDelete ? <td className="max-md:hidden" /> : null}
               </tr>
             </tfoot>
           ) : null}
@@ -154,7 +240,10 @@ export function RollupTable({
         <span>
           Showing {Math.min(visible, rows.length)} of {rows.length} rows
         </span>
-        {visible < rows.length ? <Button onClick={() => setVisible((v) => v + pageSize)}>Show more</Button> : null}
+        <div className="flex items-center gap-2">
+          {visible < rows.length ? <Button onClick={() => setExtra({ size, count: more + Number(size) })}>Show more</Button> : null}
+          <RowsPerPageSelect pageSize={pageSize} label="Rows per page (bottom)" />
+        </div>
       </div>
     </>
   );

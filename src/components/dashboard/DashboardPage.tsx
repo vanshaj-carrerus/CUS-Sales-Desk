@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { PageHeader, SegmentedControl, stagger } from "@/components/ui/primitives";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
 import { useFloorFilter, useFloors } from "@/hooks/useFloors";
 import { useReports } from "@/hooks/useReports";
 import { useToday } from "@/hooks/useSession";
 import { useTheme } from "@/hooks/useTheme";
+import { isIsoDate, useUrlParams } from "@/hooks/useUrlState";
 import {
   dailySeries,
   employeeBreakdown,
@@ -18,7 +20,7 @@ import {
   submittedOn,
   val,
 } from "@/lib/analytics";
-import { formatMedium, formatShort } from "@/lib/dates";
+import { addDays, diffDays, formatMedium, formatShort } from "@/lib/dates";
 import { KIND_META, REPORT_KINDS } from "@/lib/reportConfig";
 import { sumReports } from "@/lib/rollups";
 import type { ReportKind } from "@/types/sales";
@@ -37,7 +39,9 @@ const RANGE_OPTIONS = [
   { value: "7", label: "7 days" },
   { value: "14", label: "14 days" },
   { value: "30", label: "30 days" },
+  { value: "custom", label: "Custom" },
 ];
+const DEFAULT_DAYS = "14";
 
 export function DashboardPage() {
   const { reports: allReports, employees: allEmployees, loadStatus } = useReports();
@@ -47,9 +51,26 @@ export function DashboardPage() {
   const today = useToday();
   const { theme } = useTheme();
   const colors = chartColors(theme);
-  const [kind, setKind] = useState<ReportKind>("calling");
-  const [days, setDays] = useState("14");
-  const [employeeId, setEmployeeId] = useState("all");
+  // The filters live in the URL (?type=…&range=…&from=…&to=…&employee=…&floor=…), so a refresh keeps them and
+  // the link shows the same data to anyone with access.
+  const url = useUrlParams();
+  const rawKind = url.get("type");
+  const kind: ReportKind = REPORT_KINDS.find((k) => k === rawKind) ?? "calling";
+  const rawRange = url.get("range");
+  const days = RANGE_OPTIONS.some((o) => o.value === rawRange) ? (rawRange as string) : DEFAULT_DAYS;
+  const isCustom = days === "custom";
+  const rawFrom = url.get("from");
+  const rawTo = url.get("to");
+  const customA = isIsoDate(rawFrom) ? rawFrom : addDays(today, -(Number(DEFAULT_DAYS) - 1));
+  const customB = isIsoDate(rawTo) ? rawTo : today;
+  const customFrom = customA <= customB ? customA : customB;
+  const customTo = customA <= customB ? customB : customA;
+  const rawEmployee = url.get("employee") ?? "all";
+
+  const setKind = (k: ReportKind) => url.set({ type: k === "calling" ? null : k, employee: null });
+  const setDays = (v: string) => url.set({ range: v === DEFAULT_DAYS ? null : v, from: null, to: null });
+  const setCustomRange = (from: string, to: string) => url.set({ range: "custom", from, to });
+  const setEmployeeId = (id: string) => url.set({ employee: id === "all" ? null : id });
 
   // Anyone can file either report, so the picker lists whoever has filed this kind or usually files it.
   const kindEmployees = useMemo(() => {
@@ -59,9 +80,10 @@ export function DashboardPage() {
   // Only people who usually file this kind are chased for today's report.
   const expectedToday = useMemo(() => employees.filter((e) => e.focus === kind), [employees, kind]);
 
+  const employeeId = kindEmployees.some((e) => e.id === rawEmployee) ? rawEmployee : "all";
+
   const view = useMemo(() => {
-    const n = Number(days);
-    const period = periodEndingAt(today, n);
+    const period = isCustom ? { from: customFrom, to: customTo } : periodEndingAt(today, Number(days));
     const prev = previousPeriod(period);
     const ofKind = reportsOfKind(reports, kind);
     const scoped = employeeId === "all" ? ofKind : ofKind.filter((r) => r.employeeId === employeeId);
@@ -82,9 +104,9 @@ export function DashboardPage() {
       }),
       submittedToday: submittedOn(reports, kind, today),
     };
-  }, [reports, employees, floors, kind, days, employeeId, today]);
+  }, [reports, employees, floors, kind, days, isCustom, customFrom, customTo, employeeId, today]);
 
-  const vsLabel = `vs prev. ${days}d`;
+  const vsLabel = `vs prev. ${diffDays(view.period.from, view.period.to) + 1}d`;
 
   return (
     <>
@@ -97,12 +119,15 @@ export function DashboardPage() {
               label="Report type"
               value={kind}
               options={KIND_OPTIONS}
-              onChange={(k) => {
-                setKind(k);
-                setEmployeeId("all");
-              }}
+              onChange={setKind}
             />
             <SegmentedControl label="Date range" value={days} options={RANGE_OPTIONS} onChange={setDays} />
+            {isCustom ? (
+              <>
+                <DatePicker label="From" value={customFrom} max={customTo} onChange={(d) => d && setCustomRange(d, customTo)} className="sm:w-40" />
+                <DatePicker label="To" value={customTo} min={customFrom} max={today} onChange={(d) => d && setCustomRange(customFrom, d)} className="sm:w-40" />
+              </>
+            ) : null}
             {floor.show ? (
               <div data-tour="floor-filter" className="sm:w-44">
                 <Select

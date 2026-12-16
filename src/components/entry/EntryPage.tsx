@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { CheckCircle2, Lock, Pencil, Send } from "lucide-react";
-import { RollupTable } from "@/components/reports/RollupTable";
+import { RollupTable, RowsPerPageSelect } from "@/components/reports/RollupTable";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { Drawer } from "@/components/ui/Drawer";
 import { Select } from "@/components/ui/Select";
 import {
   Avatar,
@@ -17,6 +18,7 @@ import {
 import { useReports } from "@/hooks/useReports";
 import { useSession, useToday } from "@/hooks/useSession";
 import { useToast } from "@/hooks/useToast";
+import { isIsoDate, useUrlParams } from "@/hooks/useUrlState";
 import { formatLong } from "@/lib/dates";
 import {
   EMPTY_CALLING,
@@ -38,19 +40,27 @@ const GRANULARITIES: ReadonlyArray<{ value: Granularity; label: string }> = [
 export function EntryPage({ kind }: { kind: ReportKind }) {
   const { session } = useSession();
   const today = useToday();
-  const { reports, employees, getEmployee, loadStatus } = useReports();
+  const { reports, employees, getEmployee, loadStatus, deleteReport } = useReports();
+  const { notify } = useToast();
 
   const myId = session?.userId ?? null;
   const isAdmin = session?.role === "admin";
   // Admins and team leaders can file for anyone they can see; `chosenId` is who they picked (nobody: themselves).
   const canFileForOthers = session ? session.role !== "employee" : false;
-  const [chosenId, setChosenId] = useState<string | null>(null);
+  // Who, which date and the table's period live in the URL (?for=…&date=…&period=…), so a refresh keeps them.
+  const url = useUrlParams();
+  const chosenId = url.get("for");
+  const setChosenId = (id: string) => url.set({ for: id });
   const employeeId = canFileForOthers && chosenId && employees.some((e) => e.id === chosenId) ? chosenId : myId;
   const isSelf = employeeId === myId;
   const employee = employeeId ? getEmployee(employeeId) : undefined;
 
-  const [date, setDate] = useState(today);
-  const [granularity, setGranularity] = useState<Granularity>("daily");
+  const rawDate = url.get("date");
+  const date = isIsoDate(rawDate) && rawDate <= today ? rawDate : today;
+  const setDate = (d: string) => url.set({ date: d === today ? null : d });
+  const rawPeriod = url.get("period");
+  const granularity: Granularity = GRANULARITIES.find((g) => g.value === rawPeriod)?.value ?? "daily";
+  const setGranularity = (g: Granularity) => url.set({ period: g === "daily" ? null : g });
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
 
   const meta = KIND_META[kind];
@@ -62,6 +72,31 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
   // Admins can change any report on any day; everyone else their own reports, also on any day. The server enforces the same rule.
   const canEdit = existing !== null && (isAdmin || isSelf);
   const rows = useMemo(() => toRows(mine, granularity, employees.map((e) => e.id)), [mine, granularity, employees]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleting = mine.find((r) => r.id === deletingId) ?? null;
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      await deleteReport(deleting.id);
+      notify({ tone: "success", title: `${meta.title} deleted`, description: formatLong(deleting.date) });
+      setDeletingId(null);
+    } catch (err) {
+      notify({ tone: "error", title: "Couldn't delete the report", description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+  // Editing a row loads that day into the form above, which already knows how to update a saved report.
+  const editRow = (reportId: string) => {
+    const report = mine.find((r) => r.id === reportId);
+    if (!report) return;
+    setDate(report.date);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  // Admins can change any report; everyone else only their own (the server enforces the same rule).
+  const canChangeRows = (isAdmin || isSelf) && granularity === "daily";
   const whose = isSelf ? "My" : `${employee?.name.split(" ")[0] ?? "Their"}'s`;
 
   return (
@@ -77,7 +112,7 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
               <p className="truncate text-sm text-ink-muted">{formatLong(date)}</p>
             </div>
           </div>
-          {canFileForOthers && employees.length > 1 ? (
+          {canFileForOthers ? (
             <div className="w-full sm:w-56">
               <Select
                 label="Filing for"
@@ -92,6 +127,9 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
             <DatePicker label="Report date" value={date} max={today} onChange={(d) => d && setDate(d)} />
           </div>
         </div>
+        {canFileForOthers && loadStatus === "ready" && employees.length <= 1 ? (
+          <p className="mt-3 text-xs text-ink-muted">No active team members on your floors yet, so you can only file for yourself.</p>
+        ) : null}
       </Card>
 
       {employeeId ? (
@@ -118,7 +156,12 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
         <CardHeader
           title={`${whose} reports`}
           description={isSelf ? "Weekly and monthly views add up your daily reports automatically." : "Weekly and monthly views add up their daily reports automatically."}
-          action={<SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} className="w-full sm:w-auto" />}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <RowsPerPageSelect pageSize={10} label="Rows per page (top)" />
+              <SegmentedControl label="Report period" value={granularity} options={GRANULARITIES} onChange={setGranularity} className="w-full sm:w-auto" />
+            </div>
+          }
         />
         <div className="mt-4">
           {loadStatus === "loading" ? (
@@ -137,6 +180,8 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
               pageSize={10}
               totals={rows.length > 0 ? sumReports(mine) : undefined}
               highlightKey={highlightKey}
+              onEdit={canChangeRows ? editRow : undefined}
+              onDelete={canChangeRows ? setDeletingId : undefined}
               emptyTitle="No reports yet"
               emptyDescription={isSelf ? "Submit your first daily report above and it will show up here." : "Submit their first daily report above and it will show up here."}
             />
@@ -144,6 +189,24 @@ export function EntryPage({ kind }: { kind: ReportKind }) {
         </div>
       </Card>
       </div>
+
+      <Drawer open={deleting !== null} onClose={() => setDeletingId(null)} title="Delete report" subtitle={deleting ? formatLong(deleting.date) : undefined}>
+        {deleting ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted">
+              Delete the {meta.label.toLowerCase()} report for {formatLong(deleting.date)}? It can&apos;t be undone, but you can file it again for that day.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="ghost" onClick={() => setDeletingId(null)} disabled={deleteBusy}>
+                Keep it
+              </Button>
+              <Button variant="danger" className="border border-danger/40" onClick={confirmDelete} disabled={deleteBusy}>
+                {deleteBusy ? "Deleting…" : "Delete report"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
     </>
   );
 }

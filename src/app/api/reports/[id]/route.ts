@@ -1,4 +1,4 @@
-import { requireAdmin, requireSession } from "@/server/auth";
+import { requireSession } from "@/server/auth";
 import { ApiError, json, readJson, route } from "@/server/http";
 import { deleteReport, findReportFor, updateReportMetrics } from "@/server/reports";
 import { updateReportBody } from "@/server/validation";
@@ -28,11 +28,14 @@ export const PATCH = route<Ctx>(async (request, ctx) => {
   return json({ report: await updateReportMetrics(id, body.metrics, session.name) });
 });
 
-/** Admins delete any report they can see. */
+/** Admins delete any report they can see; everyone else only their own. */
 export const DELETE = route<Ctx>(async (_request, ctx) => {
-  const session = await requireAdmin();
+  const session = await requireSession();
   const { id } = await ctx.params;
-  await findReportFor(session, id);
+  const report = await findReportFor(session, id);
+  if (session.role !== "admin" && report.employeeId !== session.userId) {
+    throw new ApiError(403, "Only an admin can delete someone else's report.");
+  }
   await deleteReport(id);
   return json({ ok: true });
 });
